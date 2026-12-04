@@ -30,3 +30,16 @@ test('jornadas simuladas não fazem parte dos campos persistentes do planejament
   assert.doesNotMatch(line,/journeys/);
   assert.match(source,/Jornadas da escala 5x2 são somente simulação/);
 });
+test('inserção abre revisão no painel sem impressão automática ou gravação oficial',()=>{
+ const guide=read('client/escala/components/planning-guide.tsx'),home=read('client/escala/Home.tsx');
+ assert.match(guide,/onInsert\(\{state:preview.state,ids:rows.map/);
+ assert.doesNotMatch(guide,/downloadFolgaReport|createFolgaReport/);
+ assert.match(home,/tab==='Escala mensal'&&showSuggestion&&savedState&&<PlanningGuide/);
+ assert.match(home,/setReview\(next\);setShowSuggestion\(false\);/);
+ assert.match(home,/setTab\('Escala mensal'\);setCalendarView\('week'\);setWeekAnchor\(next.date\)/);
+ assert.match(home,/reviewing&&review\?review.state:savedState/);
+ assert.match(home,/if\(reviewing&&review\)\{const normalized=normalizeRoster\(next\);setReview/);
+ assert.match(home,/return true;\}if\(state\)/);
+ assert.match(home,/suggestion:\{hours:review.hours,excluded:review.excluded,alerts:review.alerts\}/);
+ assert.match(home,/Voltar à escala atual/);
+});
