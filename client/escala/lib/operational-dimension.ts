@@ -66,7 +66,7 @@ export function transferCandidates(team:Employee[],date:string,draft:GroupDraft,
 }
 function works(e:Employee,state:State,date:string,draft:GroupDraft,night:boolean){
  if(!availableForWork(e,at(date)))return false;
- if(!night)return status(e,at(date),state)==='T';
+ if(!night||!Object.prototype.hasOwnProperty.call(draft,e.id))return status(e,at(date),state)==='T';
  const group=fixedGroup(e,date,draft);
  if(!group)return false;
  const override=state.overrides.find(o=>o.id===e.id&&o.date===date);
