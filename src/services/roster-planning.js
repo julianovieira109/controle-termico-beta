@@ -29,16 +29,34 @@ function eligible(rows){
  for(const [id,group] of groups)if(group.length===1)employees.push({id,row:group[0]});else for(const row of group)pending.push({id:row.id,name:row.full_name,reason:'Matrícula ambígua na unidade (incluindo zeros à esquerda). Regularize no cadastro Beta.'});
  return {employees,pending};
 }
+function classification(shiftName){
+ const normalizedShift=name(shiftName);
+ const area=/\b(ADM|ADMINISTRATIVO|ADMINISTRATIVA)\b/.test(normalizedShift)?'ADM':/\bCOMERCIAL\b/.test(normalizedShift)?'Comercial':'Não definida';
+ const shift=area!=='Não definida'?'Outros':/^1 (TURNO|TUR)/.test(normalizedShift)?'1º':/^2 (TURNO|TUR)/.test(normalizedShift)?'2º':/^3 (TURNO|TUR)/.test(normalizedShift)?'3º':'Outros';
+ return {shift,area};
+}
+function updatedTurn(before,row,classificationNow){
+ if(!before?.officialShift)return null;
+ const prior=classification(before.officialShift);
+ if(prior.shift===classificationNow.shift&&prior.area===classificationNow.area)return null;
+ // Do not retrospectively alter past rules or silently reuse a group of the old shift.
+ const today=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
+ const previous=rules.restRule(before,today);
+ const baseline=before.restRules?.length?before.restRules:[{effectiveDate:'0001-01-01',off1:before.off1,off2:before.off2,included:before.included,pattern:before.weeklyPattern||{}}];
+ const pending={effectiveDate:today,off1:'',off2:'',included:false,pattern:{}};
+ const equivalent=r=>r.off1===previous.off1&&r.off2===previous.off2&&(r.included??before.included)===(previous.included??before.included)&&rules.days.every(d=>(r.pattern||{})[d]===(previous.pattern||{})[d]);
+ return {...classificationNow,included:false,off1:'',off2:'',weeklyPattern:{},restRules:[...baseline.filter(r=>r.effectiveDate<today),pending,...baseline.filter(r=>r.effectiveDate>today).map(r=>equivalent(r)?{...pending,effectiveDate:r.effectiveDate}:r)],planningCoordinator:null,note:'Turno oficial alterado: '+before.officialShift+' → '+(row.shift_name||'não informado')+'. Conferir novas folgas; histórico anterior preservado.'};
+}
 function project(rows,stored={}){
  const available=eligible(rows),saved=stored.state||{employees:[],overrides:[],history:[]};
  const byOfficial=new Map([...(stored.detached||[]).map(entry=>[entry.employee.officialEmployeeId,entry]),...saved.employees.map(employee=>[employee.officialEmployeeId,{employee,overrides:saved.overrides.filter(o=>o.id===employee.id)}])]);
  const employees=available.employees.map(({id,row})=>{
   const before=byOfficial.get(row.id)?.employee;
-  const normalizedShift=name(row.shift_name);
-  const area=/\b(ADM|ADMINISTRATIVO|ADMINISTRATIVA)\b/.test(normalizedShift)?'ADM':/\bCOMERCIAL\b/.test(normalizedShift)?'Comercial':'Não definida';
-  const shift=area!=='Não definida'?'Outros':/^1 (TURNO|TUR)/.test(normalizedShift)?'1º':/^2 (TURNO|TUR)/.test(normalizedShift)?'2º':/^3 (TURNO|TUR)/.test(normalizedShift)?'3º':'Outros';
-  return {...{shift,included:false,off1:'',off2:'',note:'Planejamento de jornada e folgas ainda não definido.',area},...pick(before||{},planningFields),
-   id,officialEmployeeId:row.id,name:row.full_name,code:row.shift_senior_code||'',schedule:row.shift_description||'',role:row.job_role_name||row.job_title||'',officialShift:row.shift_name||'',coordinatorId:before?.planningCoordinator?.id||row.coordinator_id||'',coordinatorName:before?.planningCoordinator?.name||row.coordinator_name||'',coordinatorSource:before?.planningCoordinator?'PLANEJAMENTO_5X2':row.coordinator_source||'',
+  const {shift,area}=classification(row.shift_name);
+  const changed=updatedTurn(before,row,{shift,area});
+  const coordinator=changed?null:before?.planningCoordinator;
+  return {...{shift,included:false,off1:'',off2:'',note:'Planejamento de jornada e folgas ainda não definido.',area},...pick(before||{},planningFields),...changed,
+   id,officialEmployeeId:row.id,name:row.full_name,code:row.shift_senior_code||'',schedule:row.shift_description||'',role:row.job_role_name||row.job_title||'',officialShift:row.shift_name||'',coordinatorId:coordinator?.id||row.coordinator_id||'',coordinatorName:coordinator?.name||row.coordinator_name||'',coordinatorSource:coordinator?'PLANEJAMENTO_5X2':row.coordinator_source||'',
    active:row.status==='ATIVO',admissionDate:date(row.admission_date),dismissalDate:date(row.termination_date),fixedWednesday:before?.fixedWednesday===true};
  });
  const overrides=employees.flatMap(employee=>(byOfficial.get(employee.officialEmployeeId)?.overrides||[]).map(o=>({...o,id:employee.id})));
