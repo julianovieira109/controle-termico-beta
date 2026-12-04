@@ -1,3 +1,4 @@
+import {planningFacts,displayPlanningStatus} from './planning-facts';
 import {unitContext} from '../bridge';
 import {jsPDF} from 'jspdf';
 import {autoTable,type RowInput} from 'jspdf-autotable';
@@ -5,7 +6,7 @@ import {key,status,planned,primaryRestDay,employed,availableForWork,type State,t
 import {groupCoordinatorJourney,journeyLabel} from './roster-groups';
 import {isLeader,leadershipLabel} from './leadership';
 import {operationalRole,operationalRoles,savedFixedGroup,groupSummary,defaultMinima} from './operational-dimension';
-function reportStatus(e:Employee,d:Date,state:State){if(!employed(e,d))return 'V';if(e.notice&&key(d)>e.notice.workUntil)return 'N';return status(e,d,state);}
+const reportStatus=displayPlanningStatus;
 const fixedLabel=(e:Employee,date:string)=>{const g=savedFixedGroup(e,date);return g==='A'?'A · Sex/Sáb':g==='B'?'B · Sáb/Dom':'Fora do padrão';};
 export type FolgaReportOptions={periodLabel:string;filterLabel:string;updatedAt?:string;referenceDate?:string};
 export function folgaReportRows(state:State,employees:Employee[],dates:Date[],referenceDate=key(dates[0])){return groupCoordinatorJourney(employees,referenceDate).map(section=>({...section,groups:section.groups.map(group=>({...group,rows:group.employees.map(e=>{const primary:string[]=[],secondary:string[]=[],absences:string[]=[];for(const d of dates){const s=reportStatus(e,d,state);const label=d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});if(s==='F'){if(['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d)))primary.push(label);else secondary.push(label);}else if(s==='A')absences.push(label);}return {employee:e,primary,secondary,absences,total:primary.length+secondary.length};})}))}));}
@@ -83,7 +84,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
      const future=e.restRules?.find(r=>r.effectiveDate>reference&&r.included!==false);
      const groupText=e.shift==='3º'&&availableForWork(e,new Date(end+'T12:00:00'))?' · Grupo '+fixedLabel(e,end)+' ('+end.split('-').reverse().join('/')+')':'';
      const pendingText=!planned(e,reference)?future?'\nVigência das folgas: '+future.effectiveDate.split('-').reverse().join('/'):'\nFolgas a definir':'';
-     const name=e.name+'\n'+detail+groupText+(alternatives.length?'\nOutras jornadas: '+alternatives.join('; '):'')+pendingText;
+     const name=e.name+'\n'+detail+groupText+(alternatives.length?'\nOutras jornadas: '+alternatives.join('; '):'')+pendingText+(e.notice?'\n'+planningFacts(e,reference).slice(0,4).join('\n'):'');
      body.push([e.id,{content:name,styles:{fontStyle:isLeader(e)?'bold':'normal'}},...days,String(block.filter(d=>reportStatus(e,d,state)==='F').length)]);
     }
    }
