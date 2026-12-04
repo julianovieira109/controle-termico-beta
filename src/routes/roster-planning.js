@@ -62,7 +62,11 @@ router.post('/auto-rest',async(req,res,next)=>{
   const rules=require('../generated/roster-rules.cjs');
   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
   // Do not rewrite an already included but inconsistent weekly rule. Leave it for review.
-  const ids=projected.state.employees.filter(e=>!rules.restRule(e,today).included&&!e.fixedWednesday).map(e=>e.id);
+  const savedIds=new Set((current.payload.state?.employees||[]).map(e=>e.officialEmployeeId));
+  const ids=projected.state.employees.filter(e=>{
+   const rest=rules.restRule(e,today);
+   return !rest.included&&!rest.off1&&!rest.off2&&!e.fixedWednesday&&(!savedIds.has(e.officialEmployeeId)||String(e.note||'').startsWith('Turno oficial alterado:')||(!e.restRules?.length&&e.note==='Planejamento de jornada e folgas ainda não definido.'));
+  }).map(e=>e.id);
   const batch=rules.suggestPendingRest(projected.state,today,ids);
   response.autoBlocked=batch.blocked.length;response.autoWarnings=batch.warnings;
   if(!batch.suggestions.length){await db.query('COMMIT');return res.json(response);}
