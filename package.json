@@ -1,6 +1,6 @@
 {
   "name": "controle-termico-online",
-  "version": "1.0.54-beta.121",
+  "version": "1.0.55-beta.122",
   "private": true,
   "description": "Sistema web de controle administrativo de repouso térmico e refeição",
   "main": "src/server.js",
