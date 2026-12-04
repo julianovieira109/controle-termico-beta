@@ -16,7 +16,7 @@ test('relatório executivo preserva folgas, ausências, revisões e estado de or
  const before=structuredClone(state),result=report.createFolgaReport(state,state.employees,dates,{periodLabel:'Semana 16 a 22/11/2026',filterLabel:'Todos',referenceDate:'2026-11-16'});
  assert.equal(result.summary.employees,3);assert.equal(result.summary.total,4);assert.equal(result.summary.absenceCount,1);assert.ok(result.summary.pages>=3);
  const pdf=result.document.internal.pages.flat().join('\n');
- for(const text of ['Supervisor','Colaborador / lideran','Revisar','Folgas']){assert.ok(pdf.includes(text),text);}
+ for(const text of ['Supervisor','Nome','Revisar','Folgas']){assert.ok(pdf.includes(text),text);}
  assert.ok(pdf.includes('OPERADOR'));assert.ok(!pdf.includes('Não definida'));assert.deepEqual(state,before);
  const rows=report.folgaReportRows(state,state.employees,dates);
  assert.equal(rows.flatMap(s=>s.groups.flatMap(g=>g.rows)).find(r=>r.employee.id==='2').absences[0],'18/11');
@@ -29,14 +29,14 @@ test('relatório mensal mantém todas as datas e paginação e recusa seleção 
  assert.throws(()=>report.createFolgaReport(state,[],month,{periodLabel:'',filterLabel:''}),/ao menos um/);
  assert.throws(()=>report.createFolgaReport(state,state.employees,[],{periodLabel:'',filterLabel:''}),/ao menos um/);
 });
-test('relatório compacto não repete cargo, código nem grupo na linha individual',()=>{
+test('relatório compacto exibe função em coluna própria e não repete código ou grupo',()=>{
  const employees=[employee('11',{shift:'3º',role:'CARREGADOR',code:'0056',off1:'Sab',off2:'Sex'}),employee('12',{shift:'3º',role:'CARREGADOR',code:'0056',off1:'Sab',off2:'Sex'})];
  const state={employees,overrides:[],history:[]};
  const result=report.createFolgaReport(state,employees,dates,{periodLabel:'Semana 16 a 22/11/2026',filterLabel:'3º turno'});
  const pdf=result.document.internal.pages.flat().join('\n');
  assert.ok(pdf.includes('Colaborador 11'));assert.ok(pdf.includes('Colaborador 12'));
  assert.ok(pdf.includes('CARREGADOR'));assert.ok(!pdf.includes('Esc. 0056'));
- assert.equal(pdf.match(/CARREGADOR/g).length,1);
+ assert.equal(pdf.match(/CARREGADOR/g).length,2);
 });
 test('PDF da sugestão usa horários propostos, período e seleção sem modificar o planejamento',()=>{
  const original=employee('10',{shift:'3º',code:'0056',schedule:'22:00-00:00-01:00-06:00',off1:'Sab',off2:'Sex'});
@@ -63,10 +63,10 @@ test('separa pares de folgas e não repete identificação completa na continua�
  assert.equal(terca.length,1);assert.equal(quinta.length,1);
  assert.ok(pages.filter(p=>p.includes('PESSOA TERCA')).length>1);
  assert.ok(pages.filter(p=>p.includes('PESSOA TERCA')&&!p.includes('ESCALA 5x2')).length>0);
- assert.ok(!quinta[0].includes('PESSOA TERCA'));assert.ok(!terca[0].includes('PESSOA QUINTA'));
+ assert.ok(quinta[0].indexOf('Folgas: Domingo e Quinta')<quinta[0].indexOf('PESSOA QUINTA'));assert.ok(terca[0].indexOf('Folgas: Domingo e Terça')<terca[0].indexOf('PESSOA TERCA'));
  assert.equal(result.summary.employees,66);
 });
-test('usa paisagem para grupo pequeno e retrato quando evita quebrar o grupo',()=>{
+test('usa retrato quando mantém a equipe inteira e agrupa pares na mesma página',()=>{
  const employees=Array.from({length:40},(_,i)=>employee(String(i+100),{name:'EQUIPE GRANDE '+String(i).padStart(3,'0'),off1:'Dom',off2:'Ter',coordinatorId:'a',coordinatorName:'COORDENADOR TESTE'}));
  employees.push(employee('999',{name:'EQUIPE PEQUENA',off1:'Dom',off2:'Qui',coordinatorId:'a',coordinatorName:'COORDENADOR TESTE'}));
  const state={employees,overrides:[],history:[]};
@@ -76,5 +76,18 @@ test('usa paisagem para grupo pequeno e retrato quando evita quebrar o grupo',()
  const small=pages.findIndex(p=>p?.includes('EQUIPE PEQUENA'));
  assert.equal(big.length,1);
  result.document.setPage(big[0]);assert.ok(result.document.internal.pageSize.getHeight()>result.document.internal.pageSize.getWidth());
- result.document.setPage(small);assert.ok(result.document.internal.pageSize.getWidth()>result.document.internal.pageSize.getHeight());
+ assert.equal(small,big[0]);
+});
+
+test('modelo mensal reúne grupos pequenos, função e todos os 31 dias em uma página por equipe',()=>{
+ const employees=[employee('1',{name:'PESSOA TERCA',off1:'Dom',off2:'Ter',coordinatorId:'a',coordinatorName:'EQUIPE 02'}),employee('2',{name:'PESSOA QUINTA',off1:'Dom',off2:'Qui',coordinatorId:'a',coordinatorName:'EQUIPE 02'})];
+ const state={employees,overrides:[],history:[]},month=Array.from({length:31},(_,i)=>new Date(2026,11,i+1,12));
+ const result=report.createFolgaReport(state,employees,month,{periodLabel:'Dezembro 2026',filterLabel:'Todos'});
+ const pages=result.document.internal.pages.map(p=>(p||[]).join('\n'));
+ const index=pages.findIndex(p=>p?.includes('PESSOA TERCA'));
+ assert.ok(index>0);assert.ok(pages[index].includes('PESSOA QUINTA'));
+ assert.ok(pages[index].includes('Folgas: Domingo e Terça'));assert.ok(pages[index].includes('Folgas: Domingo e Quinta'));
+ assert.ok(pages[index].includes('31'));assert.ok(pages[index].includes('Nome'));
+ assert.equal(pages.filter(p=>p.includes('PESSOA TERCA')).length,1);
+ result.document.setPage(index);assert.ok(result.document.internal.pageSize.getWidth()>result.document.internal.pageSize.getHeight());
 });

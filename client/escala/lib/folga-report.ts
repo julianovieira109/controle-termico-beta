@@ -85,53 +85,79 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    autoTable(doc,{startY:y+8,margin:{left:margin,right:margin,top:88,bottom:62},theme:'grid',styles:{...tableStyles,halign:'center'},headStyles,head:[['Função em trabalho',...block.map(dateLabel)]],body:operationalRoles.map(role=>[role,...block.map(d=>night.filter(e=>operationalRole(e)===role&&reportStatus(e,d,state)==='T').length)]),columnStyles:{0:{cellWidth:140,halign:'left'}}});y=(doc as any).lastAutoTable.finalY+10;
   }
  }
+ // Calendário operacional: uma linha por pessoa, com os dias do mês lado a lado.
  for(const section of sections){
-  for(let offset=0;offset<dates.length;offset+=7){
-   const block=dates.slice(offset,offset+7),blockStart=key(block[0]);
-   const groups=new Map<string,{shift:string;label:string;members:Employee[]}>();
-   for(const e of section.employees){
-    const label=reportRestGroup(e,block),groupKey=JSON.stringify([e.shift,label]);
-    if(!groups.has(groupKey))groups.set(groupKey,{shift:e.shift,label,members:[]});
-    groups.get(groupKey)!.members.push(e);
-   }
-   const ordered=[...groups.values()].sort((a,b)=>a.shift.localeCompare(b.shift,'pt-BR')||a.label.localeCompare(b.label,'pt-BR'));
-   for(const group of ordered){
-    const body:RowInput[]=[];
-    const subgroupLabel=(e:Employee)=>[journeyLabel(e,blockStart),e.role||'Cargo não informado'].join(' · ');
-    let previous='';
-    for(const e of [...group.members].sort((a,b)=>subgroupLabel(a).localeCompare(subgroupLabel(b),'pt-BR')||a.name.localeCompare(b.name,'pt-BR'))){
-     const subgroup=subgroupLabel(e);
-     if(subgroup!==previous){body.push([{content:subgroup,colSpan:block.length+3,styles:{fillColor:[233,239,246],textColor:[33,64,98],fontStyle:'bold',fontSize:8,halign:'left',cellPadding:4}}]);previous=subgroup;}
-     const days=block.map(d=>{const value=reportStatus(e,d,state);const primary=['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d));return {content:value==='REV'?'R':value,styles:{fillColor:(value==='F'?(primary?[254,226,227]:[224,235,252]):value==='A'?[255,242,204]:value==='N'||value==='V'?[235,239,244]:[255,255,255]) as [number,number,number],textColor:(value==='F'?(primary?[154,34,45]:[36,77,142]):[65,83,102]) as [number,number,number],fontStyle:value==='T'?'normal' as const:'bold' as const}};});
-     const name=e.name+(isLeader(e)?' · '+leadershipLabel(e):'');
-     body.push([e.id,{content:name,styles:{fontStyle:isLeader(e)?'bold':'normal'}},...days,String(block.filter(d=>reportStatus(e,d,state)==='F').length)]);
-    }
-    const headingRow=['Matr.','Colaborador / liderança',...block.map(d=>dateLabel(d).replace(' ','\n')),'Folgas'];
-    const tableOptions=(target:jsPDF)=>{
-     const w=target.internal.pageSize.getWidth(),portrait=w<target.internal.pageSize.getHeight();
-     const nameWidth=portrait?190:265,matWidth=portrait?36:44,totalWidth=portrait?32:42;
-     const columns:Record<number,object>={0:{cellWidth:matWidth},1:{cellWidth:nameWidth,halign:'left'},[block.length+2]:{cellWidth:totalWidth,fontStyle:'bold'}};
-     const dayWidth=(w-2*margin-nameWidth-matWidth-totalWidth)/block.length;
-     block.forEach((_,i)=>columns[i+2]={cellWidth:dayWidth});
-     return {head:[headingRow],body,startY:95,margin:{left:margin,right:margin,top:25,bottom:28},theme:'grid' as const,tableWidth:w-margin*2,styles:{...tableStyles,fontSize:8.2,cellPadding:3,overflow:'linebreak' as const,halign:'center' as const},headStyles:{...headStyles,fontSize:8,cellPadding:2},columnStyles:columns,showHead:'everyPage' as const,rowPageBreak:'avoid' as const};
-    };
-    // Measure actual wrapping and pagination before choosing page orientation.
-    const measure=(orientation:'landscape'|'portrait')=>{
-     const probe=new jsPDF({orientation,unit:'pt',format:'a4',compress:true});
-     autoTable(probe,tableOptions(probe));
-     return probe.getNumberOfPages();
-    };
-    const landscapePages=measure('landscape');
-    const orientation=landscapePages===1?'landscape':measure('portrait')<landscapePages?'portrait':'landscape';
-    doc.setPage(doc.getNumberOfPages());
-    doc.addPage('a4',orientation);
-    heading('ESCALA 5x2 · FOLGAS',section.label+' · '+(group.shift==='Outros'?'Outros horários':group.shift+' turno')+' · '+group.members.length+' colaboradores');
-    doc.setFont('helvetica','bold');doc.setFontSize(10);doc.setTextColor(37,66,99);
-    doc.text('Folgas: '+group.label,margin,87);
-    autoTable(doc,tableOptions(doc));
-
+  const block=dates,blockStart=key(block[0]),monthly=block.length>7;
+  const groups=new Map<string,{shift:string;label:string;members:Employee[]}>();
+  for(const e of section.employees){
+   const label=reportRestGroup(e,block),groupKey=JSON.stringify([e.shift,label]);
+   if(!groups.has(groupKey))groups.set(groupKey,{shift:e.shift,label,members:[]});
+   groups.get(groupKey)!.members.push(e);
+  }
+  const ordered=[...groups.values()].sort((a,b)=>a.shift.localeCompare(b.shift,'pt-BR')||a.label.localeCompare(b.label,'pt-BR'));
+  const widthFor=(target:jsPDF)=>target.internal.pageSize.getWidth();
+  const tableMargin=monthly?20:32;
+  const packs=ordered.map(group=>{
+   const schedules=[...new Set(group.members.flatMap(e=>block.map(d=>journeyLabel(e,key(d)))))].sort();
+   const body:RowInput[]=group.members.slice().sort((a,b)=>journeyLabel(a,blockStart).localeCompare(journeyLabel(b,blockStart),'pt-BR')||a.name.localeCompare(b.name,'pt-BR')).map(e=>{
+    const dayCells=block.map(d=>{
+     const value=reportStatus(e,d,state),primary=['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d));
+     return {content:value==='REV'?'R':value,styles:{fillColor:(value==='F'?(primary?[254,226,227]:[224,235,252]):value==='A'?[255,242,204]:value==='N'||value==='V'?[235,239,244]:[255,255,255]) as [number,number,number],textColor:(value==='F'?(primary?[154,34,45]:[36,77,142]):[40,50,60]) as [number,number,number],fontStyle:value==='T'?'normal' as const:'bold' as const}};
+    });
+    const name=e.name+(isLeader(e)?' · '+leadershipLabel(e):'');
+    const employeeSchedules=[...new Set(block.map(d=>journeyLabel(e,key(d))))];
+    const functionLabel=(e.role||'—')+(schedules.length>1?' · H'+employeeSchedules.map(label=>schedules.indexOf(label)+1).join('/H'):'');
+    return [e.id,{content:name,styles:{fontStyle:isLeader(e)?'bold':'normal'}},functionLabel,...dayCells];
+   });
+   return {group,schedules,body};
+  });
+  type Pack=typeof packs[number];
+  function tableOptions(target:jsPDF,pack:Pack,startY:number){
+   const w=widthFor(target),portrait=w<target.internal.pageSize.getHeight();
+   const matWidth=monthly?30:36,nameWidth=monthly?155:portrait?170:230,roleWidth=monthly?114:portrait?100:150;
+   const dayWidth=(w-2*tableMargin-matWidth-nameWidth-roleWidth)/block.length;
+   const columns:Record<number,object>={0:{cellWidth:matWidth},1:{cellWidth:nameWidth,halign:'left'},2:{cellWidth:roleWidth,halign:'left'}};
+   block.forEach((_,i)=>columns[i+3]={cellWidth:dayWidth});
+   const daysHead=block.map(d=>monthly?String(d.getDate())+'\n'+['D','S','T','Q','Q','S','S'][d.getDay()]:dateLabel(d).replace(' ','\n'));
+   return {head:[['Matr.','Nome','Função',...daysHead]],body:pack.body,startY,margin:{left:tableMargin,right:tableMargin,top:20,bottom:25},theme:'grid' as const,tableWidth:w-2*tableMargin,styles:{...tableStyles,fontSize:monthly?6.5:8,cellPadding:monthly?1:2,overflow:'linebreak' as const,halign:'center' as const,lineWidth:0.18},headStyles:{fillColor:[235,239,243] as [number,number,number],textColor:[34,43,55] as [number,number,number],fontStyle:'bold' as const,fontSize:monthly?6.2:7.5,cellPadding:monthly?1:2},columnStyles:columns,showHead:'everyPage' as const,rowPageBreak:'avoid' as const};
+  }
+  function render(target:jsPDF,orientation:'landscape'|'portrait',newFirst:boolean){
+   if(newFirst)target.addPage('a4',orientation);
+   const w=widthFor(target),h=target.internal.pageSize.getHeight();
+   target.setFont('helvetica','bold');target.setFontSize(13);target.setTextColor(24,48,77);
+   target.text('Escala 5x2 - '+section.label+' ('+section.employees.length+' colaboradores)',tableMargin,25);
+   target.setFontSize(8);target.setFont('helvetica','normal');target.text(options.periodLabel,w-tableMargin,39,{align:'right'});
+   let y=48;
+   for(const pack of packs){
+    const availableWidth=w-2*tableMargin;
+    target.setFontSize(8);target.setFont('helvetica','normal');
+    const scheduleLines=target.splitTextToSize(pack.schedules.map((schedule,i)=>pack.schedules.length>1?'H'+(i+1)+': '+schedule:schedule).join(' | '),availableWidth) as string[];
+    target.setFontSize(9);target.setFont('helvetica','bold');
+    const restLines=target.splitTextToSize('Folgas: '+pack.group.label,availableWidth) as string[];
+    const headerHeight=14+scheduleLines.length*10+restLines.length*11;
+    // Reserve enough room for the group heading and at least a few rows. Small groups stay together.
+    const probe=new jsPDF({orientation,unit:'pt',format:'a4',compress:true});
+    autoTable(probe,tableOptions(probe,pack,headerHeight+20));
+    const fitsFresh=probe.getNumberOfPages()===1;
+    const measured=fitsFresh?(probe as any).lastAutoTable.finalY-20:headerHeight+40;
+    if(y+measured>h-25){target.addPage('a4',orientation);y=20;}
+    target.setFont('helvetica','bold');target.setFontSize(9);target.setTextColor(24,48,77);
+    target.text((pack.group.shift==='Outros'?'Outros horários':pack.group.shift+' Turno')+' - HORÁRIOS',tableMargin,y+9);
+    target.setFont('helvetica','normal');target.setFontSize(8);target.setTextColor(65,83,102);
+    target.text(scheduleLines,tableMargin,y+19);
+    target.setFont('helvetica','bold');target.setFontSize(9);target.setTextColor(24,48,77);
+    target.text(restLines,tableMargin,y+19+scheduleLines.length*10);
+    autoTable(target,tableOptions(target,pack,y+headerHeight));
+    y=(target as any).lastAutoTable.finalY+13;
    }
   }
+  const probeLandscape=new jsPDF({orientation:'landscape',unit:'pt',format:'a4',compress:true});render(probeLandscape,'landscape',false);
+  let orientation:'landscape'|'portrait'='landscape';
+  if(!monthly&&probeLandscape.getNumberOfPages()>1){
+   const probePortrait=new jsPDF({orientation:'portrait',unit:'pt',format:'a4',compress:true});render(probePortrait,'portrait',false);
+   if(probePortrait.getNumberOfPages()<probeLandscape.getNumberOfPages())orientation='portrait';
+  }
+  render(doc,orientation,true);
  }
  const pages=doc.getNumberOfPages();
  for(let page=1;page<=pages;page++){
