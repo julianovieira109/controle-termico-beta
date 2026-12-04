@@ -2,10 +2,10 @@ import {unitContext} from '../bridge';
 import {jsPDF} from 'jspdf';
 import {autoTable,type RowInput} from 'jspdf-autotable';
 import {key,status,planned,primaryRestDay,type State,type Employee} from './roster';
-import {groupRoster} from './roster-groups';
+import {groupCoordinatorJourney,journeyLabel} from './roster-groups';
 import {isLeader,leadershipLabel} from './leadership';
 export type FolgaReportOptions={periodLabel:string;filterLabel:string;updatedAt?:string;referenceDate?:string};
-export function folgaReportRows(state:State,employees:Employee[],dates:Date[],referenceDate=key(dates[0])){return groupRoster(employees,referenceDate).map(section=>({...section,groups:section.groups.map(group=>({...group,rows:group.employees.map(e=>{const primary:string[]=[],secondary:string[]=[],absences:string[]=[];for(const d of dates){const s=status(e,d,state);const label=d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});if(s==='F'){if(['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d)))primary.push(label);else secondary.push(label);}else if(s==='A')absences.push(label);}return {employee:e,primary,secondary,absences,total:primary.length+secondary.length};})}))}));}
+export function folgaReportRows(state:State,employees:Employee[],dates:Date[],referenceDate=key(dates[0])){return groupCoordinatorJourney(employees,referenceDate).map(section=>({...section,groups:section.groups.map(group=>({...group,rows:group.employees.map(e=>{const primary:string[]=[],secondary:string[]=[],absences:string[]=[];for(const d of dates){const s=status(e,d,state);const label=d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});if(s==='F'){if(['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d)))primary.push(label);else secondary.push(label);}else if(s==='A')absences.push(label);}return {employee:e,primary,secondary,absences,total:primary.length+secondary.length};})}))}));}
 export function createFolgaReport(state:State,employees:Employee[],dates:Date[],options:FolgaReportOptions){
  if(!dates.length||!employees.length)throw Error('Selecione um período e ao menos um colaborador para gerar o relatório.');
  const reference=options.referenceDate||key(dates[0]);
@@ -34,7 +34,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
  const metrics=[['COLABORADORES',String(employees.length)],['FOLGAS NO PERÍODO',String(total)],['REGISTROS DE AUSÊNCIA',String(absenceCount)]];
  const cardWidth=(width-2*margin-24)/3;
  metrics.forEach(([label,value],i)=>{const x=margin+i*(cardWidth+12);doc.setFillColor(242,246,250);doc.roundedRect(x,92,cardWidth,58,5,5,'F');doc.setTextColor(80,96,112);doc.setFont('helvetica','bold');doc.setFontSize(8);doc.text(label,x+12,110);doc.setFontSize(23);doc.setTextColor(24,48,77);doc.text(value,x+12,137);});
- autoTable(doc,{startY:168,margin:{left:margin,right:margin,top:92,bottom:62},theme:'grid',styles:tableStyles,headStyles,head:[['Turno / área','Colaboradores','Trabalho¹','Folgas¹','Ausências¹',...(hasReview?['Revisar¹']:[])]],body:sections.map(s=>{const rows=s.groups.flatMap(g=>g.rows);return [s.key,String(s.employees.length),String(s.employees.reduce((sum,e)=>sum+dates.filter(d=>status(e,d,state)==='T').length,0)),String(rows.reduce((sum,r)=>sum+r.total,0)),String(rows.reduce((sum,r)=>sum+r.absences.length,0)),...(hasReview?[String(reviewCount(s.employees,dates))]:[])];}),columnStyles:{0:{cellWidth:265},1:{halign:'center'},2:{halign:'center'},3:{halign:'center'},4:{halign:'center'}}});
+ autoTable(doc,{startY:168,margin:{left:margin,right:margin,top:92,bottom:62},theme:'grid',styles:tableStyles,headStyles,head:[['Coordenador','Colaboradores','Trabalho¹','Folgas¹','Ausências¹',...(hasReview?['Revisar¹']:[])]],body:sections.map(s=>{const rows=s.groups.flatMap(g=>g.rows);return [s.label,String(s.employees.length),String(s.employees.reduce((sum,e)=>sum+dates.filter(d=>status(e,d,state)==='T').length,0)),String(rows.reduce((sum,r)=>sum+r.total,0)),String(rows.reduce((sum,r)=>sum+r.absences.length,0)),...(hasReview?[String(reviewCount(s.employees,dates))]:[])];}),columnStyles:{0:{cellWidth:265},1:{halign:'center'},2:{halign:'center'},3:{halign:'center'},4:{halign:'center'}}});
  let cursor=(doc as any).lastAutoTable.finalY+23;
  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Distribuição diária da equipe',margin,cursor);
  // Monthly periods are split into readable weekly blocks rather than 31 narrow columns.
@@ -55,18 +55,18 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    const block=dates;doc.addPage();const body:RowInput[]=[];
    const blockPeriod='';
    for(const group of section.groups){
-    body.push([{content:`${group.coordinatorName||'Sem coordenador vinculado'} · ${group.label.replace('Grupo ','Folgas ')} · ${group.rows.length} pessoa(s)`,colSpan:block.length+3,styles:{fillColor:[233,239,246],textColor:[33,64,98],fontStyle:'bold',fontSize:8,halign:'left',cellPadding:5}}]);
+    body.push([{content:`Jornada: ${group.label} · ${group.rows.length} pessoa(s)`,colSpan:block.length+3,styles:{fillColor:[233,239,246],textColor:[33,64,98],fontStyle:'bold',fontSize:8,halign:'left',cellPadding:5}}]);
     for(const r of group.rows){const e=r.employee;
      const days=block.map(d=>{const value=status(e,d,state);const primary=['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d));return {content:value==='REV'?'R':value,styles:{fillColor:(value==='F'?(primary?[254,226,227]:[224,235,252]):value==='A'?[255,242,204]:[255,255,255]) as [number,number,number],textColor:(value==='F'?(primary?[154,34,45]:[36,77,142]):[65,83,102]) as [number,number,number],fontStyle:value==='T'?'normal' as const:'bold' as const}};});
      const detail=isLeader(e)?leadershipLabel(e):'';
-     const name=`${e.name}${detail?'\n'+detail:''}${!planned(e,reference)?'\nFolgas a definir':''}`;
+     const alternatives=[...new Set(block.map(d=>journeyLabel(e,key(d))))].filter(label=>label!==group.label);const name=`${e.name}${detail?'\n'+detail:''}\n${e.shift} · Esc. ${e.code||'—'}${alternatives.length?'\nOutras jornadas no período: '+alternatives.join('; '):''}${!planned(e,reference)?'\nFolgas a definir':''}`;
      body.push([e.id,{content:name,styles:{fontStyle:isLeader(e)?'bold':'normal'}},...days,String(block.filter(d=>status(e,d,state)==='F').length)]);
     }
    }
    const nameWidth=block.length>7?190:280;
    const columns:Record<number,object>={0:{cellWidth:44},1:{cellWidth:nameWidth,halign:'left'},[block.length+2]:{cellWidth:42,fontStyle:'bold'}};
    const dayWidth=(width-2*margin-nameWidth-86)/block.length;block.forEach((_,i)=>columns[i+2]={cellWidth:dayWidth});
-   autoTable(doc,{head:[['Matr.','Colaborador / liderança',...block.map(d=>dateLabel(d).replace(' ','\n')),'Folgas']],body,startY:88,margin:{left:margin,right:margin,top:88,bottom:58},theme:'grid',tableWidth:width-margin*2,styles:{...tableStyles,fontSize:block.length>7?6.8:8,cellPadding:block.length>7?2:4,overflow:'linebreak',halign:'center'},headStyles:{...headStyles,fontSize:block.length>7?5.7:8,cellPadding:block.length>7?2:5},columnStyles:columns,showHead:'everyPage',rowPageBreak:'avoid',willDrawPage:()=>heading('ESCALA 5x2 · EQUIPE',`${section.key} · ${section.employees.length} colaboradores${blockPeriod}`)});
+   autoTable(doc,{head:[['Matr.','Colaborador / liderança',...block.map(d=>dateLabel(d).replace(' ','\n')),'Folgas']],body,startY:88,margin:{left:margin,right:margin,top:88,bottom:58},theme:'grid',tableWidth:width-margin*2,styles:{...tableStyles,fontSize:block.length>7?6.8:8,cellPadding:block.length>7?2:4,overflow:'linebreak',halign:'center'},headStyles:{...headStyles,fontSize:block.length>7?5.7:8,cellPadding:block.length>7?2:5},columnStyles:columns,showHead:'everyPage',rowPageBreak:'avoid',willDrawPage:()=>heading('ESCALA 5x2 · EQUIPE',`Coordenador: ${section.label} · ${section.employees.length} colaboradores${blockPeriod}`)});
   }
  }
  const pages=doc.getNumberOfPages();
