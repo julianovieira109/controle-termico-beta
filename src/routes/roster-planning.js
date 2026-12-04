@@ -59,48 +59,15 @@ router.post('/auto-rest',async(req,res,next)=>{
   const projected=service.project(officialRows,current.payload);
   const response={state:projected.state,version:current.version,updatedAt:current.updated_at||null,officialVersion:service.officialVersion(officialRows),autoAssigned:0,autoBlocked:0,autoWarnings:[]};
   if(String(scope.branch_name||'').trim().toUpperCase()!=='TRANZILOG'||!current.id||!current.payload.state?.employees?.length){await db.query('COMMIT');return res.json(response);}
-  const rules=require('../generated/roster-rules.cjs');
   const today=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
-  // One-time, unit-scoped correction requested for the reviewed 55-person roster.
-  // Never reapply after a successful save or overwrite changes made after review.
-  if(scope.branchId==='ef8b6680-9c2b-4141-b729-fc90a2f52db9'&&scope.companyId==='fb51c8d5-2b29-4ffb-81a1-e1f70247172a'&&!current.payload.fixedGroupsDec2026){
-   const date='2026-12-06',a=["8543","7530","11427","11694","11231","11725","11656","10062","3241","11688","11359","11317","10338","9756","5700","9353","11233","7611","5953","9080","10928","8399","11752","3027","6151","9901","11187"],b=["11859","11756","11755","10396","11687","9545","11734","11524","11739","11741","11871","4502","8328","11721","7206","1512","9071","9749","11003","11407","7809","7706","5743","3871","7745","7811","2488","4794"],ids=[...a,...b];
-   const draft=Object.fromEntries(ids.map(id=>[id,a.includes(id)?'A':'B']));
-   const team=projected.state.employees.filter(e=>e.shift==='3º'&&e.active&&rules.availableForWork(e,new Date(date+'T12:00:00')));
-   const exact=team.length===ids.length&&team.every(e=>ids.includes(e.id));
-   const already=exact&&team.every(e=>rules.savedFixedGroup(e,date)===draft[e.id]);
-   if(already){response.autoWarnings.push('Composição fixa de dezembro já aplicada.');}
-   else if(current.version===13&&today<=date&&exact&&!projected.state.overrides.some(o=>ids.includes(o.id)&&o.date>=date)){
-    try{
-     const proposed=rules.applyFixedGroupDraft(projected.state,ids,date,draft);
-     const rows=rules.groupSummary(proposed.state.employees.filter(e=>ids.includes(e.id)),date,{},rules.defaultMinima);
-     if(rows.some(r=>r.minimum>0&&(r.a<r.minimum||r.b<r.minimum))||rows.some(r=>r.pending))throw Error('A composição não atende aos mínimos ou contém grupos pendentes.');
-     const protectedState=service.protect(proposed.state,projected.state);
-     const payload={...service.serialize(protectedState,current.payload,projected),fixedGroupsDec2026:{effectiveDate:date,count:55,at:new Date().toISOString()}};
-     const result=await save(db,req,scope,current,payload,officialRows,'Correção autorizada: 55 colaboradores do 3º turno em grupos fixos A (27) e B (28), a partir de 06/12/2026.','FIXED_GROUPS_DEC2026');
-     await db.query('COMMIT');
-     return res.json({...response,...result,autoAssigned:55,autoWarnings:['Grupos fixos aplicados com vigência em 06/12/2026; datas anteriores preservadas.']});
-    }catch(error){
-     // A database failure must abort; do not continue a possibly failed transaction.
-     throw error;
-    }
-   }else response.autoWarnings.push('Composição fixa de dezembro não aplicada: cadastro, versão ou vigência mudou desde a conferência.');
-  }
-  // Do not rewrite an already included but inconsistent weekly rule. Leave it for review.
-  const savedIds=new Set((current.payload.state?.employees||[]).map(e=>e.officialEmployeeId));
-  const ids=projected.state.employees.filter(e=>{
-   const rest=rules.restRule(e,today);
-   return !rest.included&&!rest.off1&&!rest.off2&&!e.fixedWednesday&&(!savedIds.has(e.officialEmployeeId)||String(e.note||'').startsWith('Turno oficial alterado:')||(!e.restRules?.length&&e.note==='Planejamento de jornada e folgas ainda não definido.'));
-  }).map(e=>e.id);
-  const batch=rules.suggestPendingRest(projected.state,today,ids);
-  const transition=rules.repairTransitionRest(batch.state,today);
-  response.autoBlocked=batch.blocked.length+transition.blocked.length;response.autoWarnings=[...response.autoWarnings,...batch.warnings,...(transition.added.length?[transition.added.length+' folga(s) excepcional(is) de transição registrada(s); grupos fixos preservados.']:[]),...(transition.blocked.length?[transition.blocked.length+' transição(ões) ainda precisam de revisão por falta de cobertura ou data segura.']:[])];
-  if(!batch.suggestions.length&&!transition.added.length){await db.query('COMMIT');return res.json(response);}
-  const nextState=service.protect(transition.state,projected.state);
+  const resultPlan=require('../services/roster-reconciliation').reconcile(projected.state,current.payload,scope,today);
+  response.autoBlocked=resultPlan.blocked;response.autoWarnings=resultPlan.warnings;
+  if(!resultPlan.reviewedAssigned&&!resultPlan.assigned&&!resultPlan.transitionAdded){await db.query('COMMIT');return res.json(response);}
+  const nextState=service.protect(resultPlan.state,projected.state);
   const payload=service.serialize(nextState,current.payload,projected);
-  const result=await save(db,req,scope,current,payload,officialRows,'Automático — '+batch.suggestions.length+' colaboradores sem folgas; '+transition.added.length+' folgas excepcionais de transição. Referência '+today+'. Grupos existentes preservados.','AUTO_REST_ASSIGN');
+  const result=await save(db,req,scope,current,payload,officialRows,'Automático — '+resultPlan.reviewedAssigned+' grupos fixos revisados; '+resultPlan.assigned+' colaboradores sem folgas; '+resultPlan.transitionAdded+' folgas excepcionais de transição. Referência '+today+'. Grupos existentes preservados.','AUTO_REST_ASSIGN');
   await db.query('COMMIT');
-  res.json({...response,...result,autoAssigned:batch.suggestions.length+transition.added.length});
+  res.json({...response,...result,autoAssigned:resultPlan.reviewedAssigned+resultPlan.assigned+resultPlan.transitionAdded});
  }catch(error){if(db)await db.query('ROLLBACK');next(error);}finally{db?.release();}
 });
 router.put('/state',async(req,res,next)=>{

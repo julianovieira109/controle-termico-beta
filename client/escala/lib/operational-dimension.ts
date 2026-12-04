@@ -137,3 +137,15 @@ export function applyFixedGroupDraft(state:State,scopeIds:string[],date:string,d
  }
  return {state:next,count:team.length};
 }
+
+/** Explain a scheduled fixed-group change without treating historical dates as current errors. */
+export function nightGroupTransition(employees:Employee[],reference:string){
+ const night=employees.filter(e=>e.shift==='3º'&&e.active&&availableForWork(e,at(reference)));
+ const outside=night.filter(e=>!savedFixedGroup(e,reference));
+ if(!outside.length)return null;
+ const futureDates=[...new Set(outside.flatMap(e=>(e.restRules||[]).filter(r=>r.effectiveDate>reference&&savedFixedGroup(e,r.effectiveDate)).map(r=>r.effectiveDate)))].sort();
+ if(!futureDates.length)return null;
+ const date=futureDates[0];
+ const next=employees.filter(e=>e.shift==='3º'&&e.active&&availableForWork(e,at(date)));
+ return {date,outside:outside.length,scheduled:outside.filter(e=>availableForWork(e,at(date))&&savedFixedGroup(e,date)).length,total:next.length,a:next.filter(e=>savedFixedGroup(e,date)==='A').length,b:next.filter(e=>savedFixedGroup(e,date)==='B').length,pending:next.filter(e=>!savedFixedGroup(e,date)).length};
+}
