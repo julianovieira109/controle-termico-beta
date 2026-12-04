@@ -15,4 +15,4 @@ export {compareSchedules,comparisonCsv,applyComparisonHours,legalWeeklyLimit,leg
 
 export {simpleRoster,simpleRosterAlerts} from './lib/simple-roster';
 
-export {operationalRole,savedFixedGroup,fixedGroup,groupSummary,suggestUnassigned,transferCandidates,operationalCoverage,defaultMinima} from './lib/operational-dimension';
+export {operationalRole,savedFixedGroup,fixedGroup,groupSummary,suggestUnassigned,transferCandidates,operationalCoverage,defaultMinima,applyFixedGroupDraft} from './lib/operational-dimension';
