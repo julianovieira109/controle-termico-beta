@@ -1,7 +1,7 @@
-import {days,availableForWork,planned,status,weeklyRestDays,type Employee,type State} from './roster';
+import {days,availableForWork,planned,status,weeklyRestDays,restRule,withWeeklyFolgas,type Employee,type State} from './roster';
 import {isLeader} from './leadership';
 import {workIntervals} from './leadership-hours';
-import {moveDay} from './business-date';
+import {moveDay,validDay} from './business-date';
 import {clock} from './journeys';
 export const operationalRoles=['Carregador','Conferente','Separador','Empilhadeira','Liderança'] as const;
 export type OperationalRole=typeof operationalRoles[number];
@@ -103,3 +103,37 @@ export function operationalCoverage(state:State,team:Employee[],start:string,min
  });
 }
 export function intervalLabel(minutes:number){return clock(minutes)+(minutes>=1440?' (+1)':'');}
+
+/** Grava somente as folgas da equipe selecionada. Regras anteriores, jornadas e exceções são preservadas. */
+export function applyFixedGroupDraft(state:State,scopeIds:string[],date:string,draft:GroupDraft){
+ if(!validDay(date))throw Error('Informe uma vigência válida.');
+ const ids=new Set(scopeIds);
+ const team=state.employees.filter(e=>ids.has(e.id)&&e.shift==='3º'&&availableForWork(e,at(date)));
+ if(!team.length)throw Error('Nenhum colaborador disponível para aplicação.');
+ if(team.some(e=>!fixedGroup(e,date,draft)))throw Error('Defina os grupos de todos os colaboradores disponíveis no recorte antes de salvar.');
+ const changes=new Map<string,Employee>();
+ for(const e of team){
+  const group=fixedGroup(e,date,draft);
+  const second=group==='A'?'Sex':'Dom';
+  const current=restRule(e,date);
+  const future=(e.restRules||[]).filter(r=>r.effectiveDate>date);
+  const samePattern=(a:Record<string,string>,b:Record<string,string>)=>days.every(day=>a[day]===b[day]);
+  // Uma regra futura realmente diferente pode representar outra decisão de gestão.
+  if(future.some(r=>r.off1!==current.off1||r.off2!==current.off2||(r.included??e.included)!==(current.included??e.included)||!samePattern(r.pattern||{},current.pattern||{})))throw Error(e.name+': existe regra futura diferente do padrão atual. Confira-a antes de aplicar o grupo fixo.');
+  let next=withWeeklyFolgas(e,'Sab',second,date,true);
+  for(const r of future)next=withWeeklyFolgas(next,'Sab',second,r.effectiveDate,true);
+  changes.set(e.id,next);
+ }
+ const next={...state,employees:state.employees.map(e=>changes.get(e.id)||e)};
+ // Evita criar seis dias seguidos durante a transição da regra antiga.
+ for(const e of team){
+  const updated=changes.get(e.id)!;
+  let consecutive=0;
+  for(let i=-6;i<14;i++){
+   const d=moveDay(date,i);
+   consecutive=status(updated,at(d),next)==='T'?consecutive+1:0;
+   if(i>=0&&consecutive>5)throw Error(e.name+': a transição cria mais de cinco dias seguidos em '+d+'. Ajuste a vigência ou a exceção individual.');
+  }
+ }
+ return {state:next,count:team.length};
+}
