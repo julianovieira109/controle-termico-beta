@@ -51,6 +51,28 @@ router.get('/state',async(req,res,next)=>{try{
  const scope=await unit(req);const [officialRows,current]=await Promise.all([official(pool,scope),plan(pool,scope)]);const projected=service.project(officialRows,current.payload);
  res.json({state:projected.state,pending:projected.pending,hasMigrationPending:(current.payload.pending||[]).some(row=>row.source),version:current.version,updatedAt:current.updated_at||null,officialVersion:service.officialVersion(officialRows)});
 }catch(error){next(error);}});
+// Automatic assignment runs only for an authorized planning manager in the homologation unit.
+router.post('/auto-rest',async(req,res,next)=>{
+ let db;try{
+  db=await pool.connect();await db.query('BEGIN');
+  const scope=await unit(req,db,true),officialRows=await official(db,scope,true),current=await plan(db,scope,true);
+  const projected=service.project(officialRows,current.payload);
+  const response={state:projected.state,version:current.version,updatedAt:current.updated_at||null,officialVersion:service.officialVersion(officialRows),autoAssigned:0,autoBlocked:0,autoWarnings:[]};
+  if(String(scope.branch_name||'').trim().toUpperCase()!=='TRANZILOG'||!current.id||!current.payload.state?.employees?.length){await db.query('COMMIT');return res.json(response);}
+  const rules=require('../generated/roster-rules.cjs');
+  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
+  // Do not rewrite an already included but inconsistent weekly rule. Leave it for review.
+  const ids=projected.state.employees.filter(e=>!rules.restRule(e,today).included&&!e.fixedWednesday).map(e=>e.id);
+  const batch=rules.suggestPendingRest(projected.state,today,ids);
+  response.autoBlocked=batch.blocked.length;response.autoWarnings=batch.warnings;
+  if(!batch.suggestions.length){await db.query('COMMIT');return res.json(response);}
+  const nextState=service.protect(batch.state,projected.state);
+  const payload=service.serialize(nextState,current.payload,projected);
+  const result=await save(db,req,scope,current,payload,officialRows,'Automático — '+batch.suggestions.length+' colaboradores sem folgas: vigência '+today+'. Grupos existentes preservados.','AUTO_REST_ASSIGN');
+  await db.query('COMMIT');
+  res.json({...response,...result,autoAssigned:batch.suggestions.length});
+ }catch(error){if(db)await db.query('ROLLBACK');next(error);}finally{db?.release();}
+});
 router.put('/state',async(req,res,next)=>{
  let db;try{
   if(Buffer.byteLength(JSON.stringify(req.body))>3000000)throw service.fail('Planejamento maior que 3 MB.',413);
