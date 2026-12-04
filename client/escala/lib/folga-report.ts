@@ -27,7 +27,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
  const sections=folgaReportRows(state,employees,dates,reference);
  const allRows=sections.flatMap(s=>s.groups.flatMap(g=>g.rows));
  const total=allRows.reduce((a,r)=>a+r.total,0),absenceCount=allRows.reduce((a,r)=>a+r.absences.length,0);
- const doc=new jsPDF({orientation:'landscape',unit:'pt',format:'a4',compress:true});
+ const doc=new jsPDF({orientation:'portrait',unit:'pt',format:'a4',compress:true});
  const margin=32;
  const context=unitContext(),generated=new Date().toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
  const weekdays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
@@ -62,16 +62,17 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   });
   type Pack=typeof packs[number];
   function tableOptions(target:jsPDF,pack:Pack,startY:number){
-   const w=widthFor(target),portrait=w<target.internal.pageSize.getHeight();
-   const matWidth=monthly?30:36,nameWidth=monthly?155:portrait?170:230,roleWidth=monthly?114:portrait?100:150;
+   const w=widthFor(target);
+   const matWidth=monthly?30:36,nameWidth=monthly?114:170,roleWidth=monthly?88:100;
    const dayWidth=(w-2*tableMargin-matWidth-nameWidth-roleWidth)/block.length;
    const columns:Record<number,object>={0:{cellWidth:matWidth},1:{cellWidth:nameWidth,halign:'left'},2:{cellWidth:roleWidth,halign:'left'}};
    block.forEach((_,i)=>columns[i+3]={cellWidth:dayWidth});
    const daysHead=block.map(d=>monthly?String(d.getDate())+'\n'+['D','S','T','Q','Q','S','S'][d.getDay()]:dateLabel(d).replace(' ','\n'));
    return {head:[['Matr.','Nome','Função',...daysHead]],body:pack.body,startY,margin:{left:tableMargin,right:tableMargin,top:20,bottom:36},theme:'grid' as const,tableWidth:w-2*tableMargin,styles:{...tableStyles,fontSize:monthly?6.5:8,cellPadding:monthly?1:2,overflow:'linebreak' as const,halign:'center' as const,lineWidth:0.18},headStyles:{fillColor:[235,239,243] as [number,number,number],textColor:[34,43,55] as [number,number,number],fontStyle:'bold' as const,fontSize:monthly?6.2:7.5,cellPadding:monthly?1:2},columnStyles:columns,showHead:'everyPage' as const,rowPageBreak:'avoid' as const};
   }
-  function render(target:jsPDF,orientation:'landscape'|'portrait',newFirst:boolean){
-   if(newFirst)target.addPage('a4',orientation);
+  function render(target:jsPDF){
+   const orientation='portrait';
+   target.addPage('a4',orientation);
    const w=widthFor(target),h=target.internal.pageSize.getHeight();
    target.setFont('helvetica','bold');target.setFontSize(13);target.setTextColor(24,48,77);
    target.text('Escala 5x2 - '+section.label+' ('+section.employees.length+' colaboradores)',tableMargin,25);
@@ -100,13 +101,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
     y=(target as any).lastAutoTable.finalY+13;
    }
   }
-  const probeLandscape=new jsPDF({orientation:'landscape',unit:'pt',format:'a4',compress:true});render(probeLandscape,'landscape',false);
-  let orientation:'landscape'|'portrait'='landscape';
-  if(!monthly&&probeLandscape.getNumberOfPages()>1){
-   const probePortrait=new jsPDF({orientation:'portrait',unit:'pt',format:'a4',compress:true});render(probePortrait,'portrait',false);
-   if(probePortrait.getNumberOfPages()<probeLandscape.getNumberOfPages())orientation='portrait';
-  }
-  render(doc,orientation,true);
+  render(doc);
  }
  // jsPDF starts with an empty page; only actual team pages remain in the output.
  doc.deletePage(1);

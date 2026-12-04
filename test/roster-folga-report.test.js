@@ -66,7 +66,7 @@ test('separa pares de folgas e não repete identificação completa na continua�
  assert.ok(quinta[0].indexOf('Folgas: Domingo e Quinta')<quinta[0].indexOf('PESSOA QUINTA'));assert.ok(terca[0].indexOf('Folgas: Domingo e Terça')<terca[0].indexOf('PESSOA TERCA'));
  assert.equal(result.summary.employees,66);
 });
-test('usa retrato quando mantém a equipe inteira e agrupa pares na mesma página',()=>{
+test('usa exclusivamente retrato e agrupa pares na mesma página',()=>{
  const employees=Array.from({length:40},(_,i)=>employee(String(i+100),{name:'EQUIPE GRANDE '+String(i).padStart(3,'0'),off1:'Dom',off2:'Ter',coordinatorId:'a',coordinatorName:'COORDENADOR TESTE'}));
  employees.push(employee('999',{name:'EQUIPE PEQUENA',off1:'Dom',off2:'Qui',coordinatorId:'a',coordinatorName:'COORDENADOR TESTE'}));
  const state={employees,overrides:[],history:[]};
@@ -79,7 +79,7 @@ test('usa retrato quando mantém a equipe inteira e agrupa pares na mesma págin
  assert.equal(small,big[0]);
 });
 
-test('modelo mensal reúne grupos pequenos, função e todos os 31 dias em uma página por equipe',()=>{
+test('modelo mensal em retrato reúne grupos pequenos, função e todos os 31 dias em uma página por equipe',()=>{
  const employees=[employee('1',{name:'PESSOA TERCA',off1:'Dom',off2:'Ter',coordinatorId:'a',coordinatorName:'EQUIPE 02'}),employee('2',{name:'PESSOA QUINTA',off1:'Dom',off2:'Qui',coordinatorId:'a',coordinatorName:'EQUIPE 02'})];
  const state={employees,overrides:[],history:[]},month=Array.from({length:31},(_,i)=>new Date(2026,11,i+1,12));
  const result=report.createFolgaReport(state,employees,month,{periodLabel:'Dezembro 2026',filterLabel:'Todos'});
@@ -89,7 +89,7 @@ test('modelo mensal reúne grupos pequenos, função e todos os 31 dias em uma p
  assert.ok(pages[index].includes('Folgas: Domingo e Terça'));assert.ok(pages[index].includes('Folgas: Domingo e Quinta'));
  assert.ok(pages[index].includes('31'));assert.ok(pages[index].includes('Nome'));
  assert.equal(pages.filter(p=>p.includes('PESSOA TERCA')).length,1);
- result.document.setPage(index);assert.ok(result.document.internal.pageSize.getWidth()>result.document.internal.pageSize.getHeight());
+ result.document.setPage(index);assert.ok(result.document.internal.pageSize.getHeight()>result.document.internal.pageSize.getWidth());
 });
 
 test('PDF começa diretamente na escala e não contém resumo ou dimensionamento',()=>{
@@ -100,4 +100,18 @@ test('PDF começa diretamente na escala e não contém resumo ou dimensionamento
  assert.equal(result.summary.pages,1);assert.ok(pages[1].includes('EQUIPE IMPRESSA'));
  assert.ok(!pages[1].includes('DIMENSIONAMENTO'));assert.ok(!pages[1].includes('Distribuição diária'));
  assert.ok(!pages[1].includes('FOLGAS NO PERÍODO'));assert.ok(pages[1].includes('SUGESTÃO'));
+});
+
+test('todas as páginas, inclusive continuações, são verticais',()=>{
+ const employees=Array.from({length:105},(_,i)=>employee(String(i+100),{name:'COLABORADOR '+i,shift:'3º',off1:'Sab',off2:'Dom',coordinatorId:'a',coordinatorName:'Equipe A'}));
+ const state={employees,overrides:[],history:[]};
+ const month=Array.from({length:31},(_,i)=>new Date(2026,11,i+1,12));
+ for(const period of [dates,month]){
+  const result=report.createFolgaReport(state,employees,period,{periodLabel:'Período',filterLabel:'Todos'});
+  assert.ok(result.summary.pages>1);
+  for(let i=1;i<=result.summary.pages;i++){
+   result.document.setPage(i);
+   assert.ok(result.document.internal.pageSize.getHeight()>result.document.internal.pageSize.getWidth());
+  }
+ }
 });
