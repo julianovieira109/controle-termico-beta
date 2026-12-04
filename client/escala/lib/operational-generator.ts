@@ -64,7 +64,7 @@ export function generateOperational(state:State,ids:string[],config:OperationalC
   if(policy.minimumPeople*6>team.length*5)issues.push({team:policy.name,reason:'Capacidade semanal de equipe insuficiente para o mínimo escolhido em seis dias de operação por turno.'});
   if(policy.minimumLeaders*6>team.filter(isLeader).length*5)issues.push({team:policy.name,reason:'Capacidade semanal de liderança insuficiente: o descanso de um único líder exige substituição no grupo.'});
   for(const role of policy.roles){const available=team.filter(employee=>roleKey(employee)===role.key).length;if(role.minimum*6>available*5)issues.push({team:policy.name,reason:`${role.name}: ${available} pessoas em 5x2 não cobrem o mínimo ${role.minimum} em seis dias; revisar cobertura habilitada.`});}
-  const primary=policy.primary;const choices=days.filter(day=>day!==primary);const sample=Array.from({length:7},(_,i)=>moveDay(config.effectiveDate,i));
+  const primary=policy.primary;const choices=primary==='Sab'?['Sex','Dom']:days.filter(day=>day!==primary);const sample=Array.from({length:7},(_,i)=>moveDay(config.effectiveDate,i));
   const works=(employee:Employee,date:string)=>candidateIds.has(employee.id)?weekday(date)!==primary&&weekday(date)!==assignments.get(employee.id):status(employee,at(date),state)==='T';
   const groupOf=(employee:Employee)=>candidateIds.has(employee.id)?assignments.get(employee.id):weeklyRestDays(employee,config.effectiveDate).filter(day=>day!==primary)[0];
   function score(){let total=0;const counts:number[]=[];
