@@ -18,3 +18,6 @@ export {simpleRoster,simpleRosterAlerts} from './lib/simple-roster';
 export {operationalRole,savedFixedGroup,fixedGroup,groupSummary,suggestUnassigned,transferCandidates,operationalCoverage,defaultMinima,applyFixedGroupDraft} from './lib/operational-dimension';
 
 export {suggestPendingRest} from './lib/rest-suggestions';
+
+export {repairTransitionRest} from './lib/transition-rest';
+export {transitionRestNotices,issues} from './lib/roster';
