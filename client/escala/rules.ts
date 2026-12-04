@@ -16,3 +16,5 @@ export {compareSchedules,comparisonCsv,applyComparisonHours,legalWeeklyLimit,leg
 export {simpleRoster,simpleRosterAlerts} from './lib/simple-roster';
 
 export {operationalRole,savedFixedGroup,fixedGroup,groupSummary,suggestUnassigned,transferCandidates,operationalCoverage,defaultMinima,applyFixedGroupDraft} from './lib/operational-dimension';
+
+export {suggestPendingRest} from './lib/rest-suggestions';
