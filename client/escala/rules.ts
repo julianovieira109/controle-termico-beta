@@ -14,3 +14,5 @@ export {fixedRestDay,operationalDefaults,generateOperational} from './lib/operat
 export {compareSchedules,comparisonCsv,applyComparisonHours,legalWeeklyLimit,legalNote} from './lib/schedule-comparison';
 
 export {simpleRoster,simpleRosterAlerts} from './lib/simple-roster';
+
+export {operationalRole,savedFixedGroup,fixedGroup,groupSummary,suggestUnassigned,transferCandidates,operationalCoverage,defaultMinima} from './lib/operational-dimension';
