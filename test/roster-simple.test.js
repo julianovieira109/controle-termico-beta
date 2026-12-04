@@ -58,3 +58,28 @@ test('planejamento futuro não bloqueia sugestão anterior e mantém todas as re
  }
  assert.deepEqual(before,snapshot);assert.throws(()=>service.protect(result.state,before),/somente simulação/);
 });
+
+test('3º turno usa a primeira semana completa após a vigência dos dois grupos aprovados',()=>{
+ const before=fixture(),effective='2026-12-06';
+ before.employees=before.employees.map((e,i)=>{
+  const base=rules.withWeeklyFolgas({...e,shift:'3º',schedule:'22:00-00:00-01:00-06:00'},'Sab','Qua','2026-11-16',true);
+  return rules.withWeeklyFolgas(base,'Sab',i<3?'Sex':'Dom',effective,true);
+ });
+ const snapshot=structuredClone(before);
+ for(const hours of [40,42,44]){
+  const p=rules.simpleRoster(before,hours,'2026-12-04');
+  assert.equal(p.effectiveDate,'2026-12-07');assert.equal(p.requestedDate,'2026-12-04');
+  const groups=p.state.employees.map(e=>rules.savedFixedGroup(e,p.effectiveDate));
+  assert.deepEqual(groups,['A','A','A','B','B','B']);
+  for(const e of p.state.employees){const ds=Array.from({length:7},(_,i)=>new Date(2026,11,7+i,12));assert.equal(ds.filter(d=>rules.status(e,d,p.state)==='F').length,2);}
+ }
+ assert.deepEqual(before,snapshot);
+});
+test('3º turno corrige pares antigos fora do padrão e inclui novatos em apenas dois grupos sem mudar os válidos',()=>{
+ const before=fixture();before.employees=before.employees.map((e,i)=>({...e,shift:'3º',schedule:'22:00-00:00-01:00-06:00',included:i<4,off1:i<4?'Sab':'',off2:i===0?'Sex':i===1?'Dom':i<4?'Qua':''}));
+ const snapshot=structuredClone(before),p=rules.simpleRoster(before,42,date);
+ assert.equal(p.effectiveDate,date);
+ const groups=p.state.employees.map(e=>rules.savedFixedGroup(e,date));
+ assert.equal(groups[0],'A');assert.equal(groups[1],'B');
+ assert.ok(groups.every(g=>g==='A'||g==='B'));assert.deepEqual(before,snapshot);
+});

@@ -13,7 +13,7 @@ export {fixedRestDay,operationalDefaults,generateOperational} from './lib/operat
 
 export {compareSchedules,comparisonCsv,applyComparisonHours,legalWeeklyLimit,legalNote} from './lib/schedule-comparison';
 
-export {simpleRoster,simpleRosterAlerts} from './lib/simple-roster';
+export {simpleRoster,simpleRosterAlerts,suggestionStartDate} from './lib/simple-roster';
 
 export {nightGroupTransition,operationalRole,savedFixedGroup,fixedGroup,groupSummary,suggestUnassigned,transferCandidates,operationalCoverage,defaultMinima,applyFixedGroupDraft} from './lib/operational-dimension';
 

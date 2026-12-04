@@ -38,7 +38,7 @@ test('inserção abre revisão no painel sem impressão automática ou gravaçã
  assert.match(home,/setReview\(next\);setShowSuggestion\(false\);/);
  assert.match(home,/setTab\('Escala mensal'\);setCalendarView\('week'\);setWeekAnchor\(next.date\)/);
  assert.match(home,/reviewing&&review\?review.state:savedState/);
- assert.match(home,/if\(reviewing&&review\)\{const normalized=normalizeRoster\(next\);setReview/);
+ assert.match(home,/if\(reviewing&&review\)\{const normalized=normalizeRoster\(next\);/);
  assert.match(home,/return true;\}if\(state\)/);
  assert.match(home,/suggestion:\{hours:review.hours,excluded:review.excluded,alerts:review.alerts\}/);
  assert.match(home,/Voltar à escala atual/);
