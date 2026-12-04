@@ -21,7 +21,8 @@ export function suggestPendingRest(state:State,date:string,selectedIds?:string[]
  for(const e of [...pending].sort((a,b)=>teamKey(a).localeCompare(teamKey(b))||roleKey(a).localeCompare(roleKey(b))||a.name.localeCompare(b.name,'pt-BR')||a.id.localeCompare(b.id))){
   if(!['1º','2º','3º'].includes(e.shift)||specialSchedule(e)){refuse(e,'Jornada especial ou área sem regra automática: revisão individual.');continue;}
   if(!e.coordinatorId||!e.role?.trim()||!e.code||!workIntervals(e,date)){refuse(e,'Conferir coordenador, cargo, escala e horários oficiais.');continue;}
-  if(e.restRules?.some(r=>r.effectiveDate>date)){refuse(e,'Existe programação futura: conferir a vigência antes de sugerir.');continue;}
+  const future=(e.restRules||[]).filter(r=>r.effectiveDate>date);
+  if(future.some(r=>r.included!==false||r.off1||r.off2||Object.keys(r.pattern||{}).length)){refuse(e,'Existe programação futura: conferir a vigência antes de sugerir.');continue;}
   if(state.overrides.some(o=>o.id===e.id&&o.date>=date)){refuse(e,'Existem exceções futuras: revisão individual.');continue;}
   const peers=active.filter(p=>p.id!==e.id&&teamKey(p)===teamKey(e)&&!specialSchedule(p)).map(p=>assigned.get(p.id)||p);
   const valid=peers.filter(p=>validPair(p,date)&&restPair(p,date).includes(primary(e))&&(e.shift!=='3º'||savedFixedGroup(p,date)));
@@ -31,7 +32,8 @@ export function suggestPendingRest(state:State,date:string,selectedIds?:string[]
   const candidates=choices.map(second=>{
    const group=valid.filter(p=>restPair(p,date).includes(second));
    const same=group.filter(p=>roleKey(p)===roleKey(e)).length;
-   const next=withWeeklyFolgas(e,primary(e),second,date,true);
+   let next=withWeeklyFolgas(e,primary(e),second,date,true);
+   for(const rule of future)next=withWeeklyFolgas(next,primary(e),second,rule.effectiveDate,true);
    let consecutive=0,safe=true;
    for(let i=-6;i<14;i++){
     const d=moveDay(date,i);
