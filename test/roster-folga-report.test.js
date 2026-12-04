@@ -14,7 +14,7 @@ const dates=Array.from({length:7},(_,i)=>new Date(2026,10,16+i,12));
 test('relatório de equipes preserva folgas, ausências, revisões e estado de origem',async()=>{
  const state={employees:[employee('1',{leader:true,leadershipLevel:'Supervisor'}),employee('2',{shift:'3º'}),employee('3',{included:false})],overrides:[{id:'2',date:'2026-11-18',status:'A',reason:'Ausência planejada'}],history:[]};
  const before=structuredClone(state),result=report.createFolgaReport(state,state.employees,dates,{periodLabel:'Semana 16 a 22/11/2026',filterLabel:'Todos',referenceDate:'2026-11-16'});
- assert.equal(result.summary.employees,3);assert.equal(result.summary.total,4);assert.equal(result.summary.absenceCount,1);assert.equal(result.summary.pages,1);
+ assert.equal(result.summary.employees,3);assert.equal(result.summary.total,4);assert.equal(result.summary.absenceCount,1);assert.equal(result.summary.pages,2);
  const pdf=result.document.internal.pages.flat().join('\n');
  for(const text of ['Supervisor','Nome','Revisar','Folgas']){assert.ok(pdf.includes(text),text);}
  assert.ok(pdf.includes('OPERADOR'));assert.ok(!pdf.includes('Não definida'));assert.deepEqual(state,before);
@@ -114,4 +114,18 @@ test('todas as páginas, inclusive continuações, são horizontais',()=>{
    assert.ok(result.document.internal.pageSize.getWidth()>result.document.internal.pageSize.getHeight());
   }
  }
+});
+
+test('3º turno imprime cabeçalho de horários e escala uma única vez e somente títulos dos dois grupos',()=>{
+ const employees=[employee('1',{shift:'3º',code:'0056',name:'PESSOA A',off1:'Sab',off2:'Sex',coordinatorId:'a',coordinatorName:'THIAGO'}),employee('2',{shift:'3º',code:'0056',name:'PESSOA B',off1:'Sab',off2:'Dom',coordinatorId:'a',coordinatorName:'THIAGO'})];
+ const state={employees,overrides:[],history:[]};
+ const result=report.createFolgaReport(state,employees,dates,{periodLabel:'Semana',filterLabel:'3º turno',suggestion:{hours:42,excluded:0,alerts:0}});
+ const pdf=result.document.internal.pages.flat().join('\n');
+ assert.equal(result.summary.pages,1);
+ assert.equal(pdf.match(/Escala Senior: 0056/g).length,1);
+ assert.equal(pdf.match(/Horários:/g).length,1);
+ assert.equal(pdf.match(/THIAGO/g).length,1);
+ assert.ok(pdf.indexOf('Folgas: Sexta e Sábado')<pdf.indexOf('PESSOA A'));
+ assert.ok(pdf.indexOf('Folgas: Domingo e Sábado')<pdf.indexOf('PESSOA B'));
+ assert.ok(pdf.indexOf('PESSOA A')<pdf.indexOf('Folgas: Domingo e Sábado'));
 });

@@ -35,7 +35,8 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
  doc.setProperties({title:options.suggestion?'Escala 5x2 - Sugestão de folgas':'Escala 5x2 - Planejamento de folgas',subject:options.periodLabel,author:context.companyName||'Controle Térmico',creator:'Planejamento 5x2'});
  const tableStyles={font:'helvetica',fontSize:9,cellPadding:6,lineColor:[218,225,233] as [number,number,number],lineWidth:0.3,textColor:[38,57,80] as [number,number,number],valign:'middle' as const};
  // Calendário operacional: uma linha por pessoa, com os dias do mês lado a lado.
- for(const section of sections){
+ const sectionsByShift=sections.flatMap(section=>[...new Set(section.employees.map(e=>e.shift))].sort().map(shift=>({...section,shift,employees:section.employees.filter(e=>e.shift===shift)})));
+ for(const section of sectionsByShift){
   const block=dates,blockStart=key(block[0]),monthly=block.length>7;
   const groups=new Map<string,{shift:string;label:string;members:Employee[]}>();
   for(const e of section.employees){
@@ -43,11 +44,13 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    if(!groups.has(groupKey))groups.set(groupKey,{shift:e.shift,label,members:[]});
    groups.get(groupKey)!.members.push(e);
   }
-  const ordered=[...groups.values()].sort((a,b)=>a.shift.localeCompare(b.shift,'pt-BR')||a.label.localeCompare(b.label,'pt-BR'));
+  const pairRank=(label:string)=>label==='Sexta e Sábado'?0:label==='Domingo e Sábado'?1:2;
+  const ordered=[...groups.values()].sort((a,b)=>a.shift==='3º'&&b.shift==='3º'?pairRank(a.label)-pairRank(b.label)||a.label.localeCompare(b.label,'pt-BR'):a.label.localeCompare(b.label,'pt-BR'));
   const widthFor=(target:jsPDF)=>target.internal.pageSize.getWidth();
   const tableMargin=monthly?20:32;
+  const schedules=[...new Set(section.employees.flatMap(e=>block.map(d=>journeyLabel(e,key(d)))))].sort();
+  const codes=[...new Set(section.employees.map(e=>e.code).filter(Boolean))].sort();
   const packs=ordered.map(group=>{
-   const schedules=[...new Set(group.members.flatMap(e=>block.map(d=>journeyLabel(e,key(d)))))].sort();
    const body:RowInput[]=group.members.slice().sort((a,b)=>journeyLabel(a,blockStart).localeCompare(journeyLabel(b,blockStart),'pt-BR')||a.name.localeCompare(b.name,'pt-BR')).map(e=>{
     const dayCells=block.map(d=>{
      const value=reportStatus(e,d,state),primary=['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d));
@@ -58,7 +61,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
     const functionLabel=(e.role||'—')+(schedules.length>1?' · H'+employeeSchedules.map(label=>schedules.indexOf(label)+1).join('/H'):'');
     return [e.id,{content:name,styles:{fontStyle:isLeader(e)?'bold':'normal'}},functionLabel,...dayCells];
    });
-   return {group,schedules,body};
+   return {group,body};
   });
   type Pack=typeof packs[number];
   function tableOptions(target:jsPDF,pack:Pack,startY:number){
@@ -74,29 +77,28 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    const orientation='landscape';
    target.addPage('a4',orientation);
    const w=widthFor(target),h=target.internal.pageSize.getHeight();
+   const availableWidth=w-2*tableMargin;
    target.setFont('helvetica','bold');target.setFontSize(13);target.setTextColor(24,48,77);
-   target.text('Escala 5x2 - '+section.label+' ('+section.employees.length+' colaboradores)',tableMargin,25);
-   target.setFontSize(8);target.setFont('helvetica','normal');target.text(options.periodLabel,w-tableMargin,39,{align:'right'});
-   let y=48;
-   for(const pack of packs){
-    const availableWidth=w-2*tableMargin;
-    target.setFontSize(8);target.setFont('helvetica','normal');
-    const scheduleLines=target.splitTextToSize(pack.schedules.map((schedule,i)=>pack.schedules.length>1?'H'+(i+1)+': '+schedule:schedule).join(' | '),availableWidth) as string[];
-    target.setFontSize(9);target.setFont('helvetica','bold');
-    const restLines=target.splitTextToSize('Folgas: '+pack.group.label,availableWidth) as string[];
-    const headerHeight=14+scheduleLines.length*10+restLines.length*11;
+   const titleLines=target.splitTextToSize('Escala 5x2 - '+(section.shift==='Outros'?'Outros horários':section.shift+' turno')+' · '+section.label+' ('+section.employees.length+' colaboradores)',availableWidth) as string[];
+   target.text(titleLines,tableMargin,25);
+   let y=25+titleLines.length*15;
+   target.setFontSize(8);target.setFont('helvetica','normal');target.text(options.periodLabel,w-tableMargin,y,{align:'right'});y+=12;
+   const scaleLine=options.suggestion?'Escala sugerida: '+options.suggestion.hours+'h/semana'+(codes.length?' · Escala Senior: '+codes.join(', '):''):'Escala Senior: '+(codes.join(', ')||'Não informada');
+   target.text(scaleLine,tableMargin,y);y+=11;
+   const scheduleLines=target.splitTextToSize('Horários: '+schedules.map((schedule,i)=>schedules.length>1?'H'+(i+1)+': '+schedule:schedule).join(' | '),availableWidth) as string[];
+   target.text(scheduleLines,tableMargin,y);y+=scheduleLines.length*10+8;
+   for(const [packIndex,pack] of packs.entries()){
+    target.setFontSize(10);target.setFont('helvetica','bold');
+    const restLines=target.splitTextToSize('Folgas: '+pack.group.label+' ('+pack.group.members.length+')',availableWidth) as string[];
+    const headerHeight=8+restLines.length*12;
     // Reserve enough room for the group heading and at least a few rows. Small groups stay together.
     const probe=new jsPDF({orientation,unit:'pt',format:'a4',compress:true});
     autoTable(probe,tableOptions(probe,pack,headerHeight+20));
     const fitsFresh=probe.getNumberOfPages()===1;
     const measured=fitsFresh?(probe as any).lastAutoTable.finalY-20:headerHeight+40;
-    if(y+measured>h-36){target.addPage('a4',orientation);y=20;}
-    target.setFont('helvetica','bold');target.setFontSize(9);target.setTextColor(24,48,77);
-    target.text((pack.group.shift==='Outros'?'Outros horários':pack.group.shift+' Turno')+' - HORÁRIOS',tableMargin,y+9);
-    target.setFont('helvetica','normal');target.setFontSize(8);target.setTextColor(65,83,102);
-    target.text(scheduleLines,tableMargin,y+19);
-    target.setFont('helvetica','bold');target.setFontSize(9);target.setTextColor(24,48,77);
-    target.text(restLines,tableMargin,y+19+scheduleLines.length*10);
+    if(packIndex>0&&y+measured>h-36){target.addPage('a4',orientation);y=20;}
+    target.setFont('helvetica','bold');target.setFontSize(10);target.setTextColor(24,48,77);
+    target.text(restLines,tableMargin,y+10);
     autoTable(target,tableOptions(target,pack,y+headerHeight));
     y=(target as any).lastAutoTable.finalY+13;
    }
