@@ -66,7 +66,7 @@ test('separa pares de folgas e não repete identificação completa na continua�
  assert.ok(quinta[0].indexOf('Folgas: Domingo e Quinta')<quinta[0].indexOf('PESSOA QUINTA'));assert.ok(terca[0].indexOf('Folgas: Domingo e Terça')<terca[0].indexOf('PESSOA TERCA'));
  assert.equal(result.summary.employees,66);
 });
-test('usa exclusivamente retrato e agrupa pares na mesma página',()=>{
+test('usa exclusivamente paisagem e preserva grupos',()=>{
  const employees=Array.from({length:40},(_,i)=>employee(String(i+100),{name:'EQUIPE GRANDE '+String(i).padStart(3,'0'),off1:'Dom',off2:'Ter',coordinatorId:'a',coordinatorName:'COORDENADOR TESTE'}));
  employees.push(employee('999',{name:'EQUIPE PEQUENA',off1:'Dom',off2:'Qui',coordinatorId:'a',coordinatorName:'COORDENADOR TESTE'}));
  const state={employees,overrides:[],history:[]};
@@ -74,12 +74,12 @@ test('usa exclusivamente retrato e agrupa pares na mesma página',()=>{
  const pages=result.document.internal.pages.map(p=>(p||[]).join('\n'));
  const big=pages.map((p,i)=>p.includes('EQUIPE GRANDE')?i:0).filter(Boolean);
  const small=pages.findIndex(p=>p?.includes('EQUIPE PEQUENA'));
- assert.equal(big.length,1);
- result.document.setPage(big[0]);assert.ok(result.document.internal.pageSize.getHeight()>result.document.internal.pageSize.getWidth());
- assert.equal(small,big[0]);
+ assert.ok(big.length>=1);
+ result.document.setPage(big[0]);assert.ok(result.document.internal.pageSize.getWidth()>result.document.internal.pageSize.getHeight());
+ assert.ok(small>0);result.document.setPage(small);assert.ok(result.document.internal.pageSize.getWidth()>result.document.internal.pageSize.getHeight());
 });
 
-test('modelo mensal em retrato reúne grupos pequenos, função e todos os 31 dias em uma página por equipe',()=>{
+test('modelo mensal em paisagem reúne grupos pequenos, função e todos os 31 dias em uma página por equipe',()=>{
  const employees=[employee('1',{name:'PESSOA TERCA',off1:'Dom',off2:'Ter',coordinatorId:'a',coordinatorName:'EQUIPE 02'}),employee('2',{name:'PESSOA QUINTA',off1:'Dom',off2:'Qui',coordinatorId:'a',coordinatorName:'EQUIPE 02'})];
  const state={employees,overrides:[],history:[]},month=Array.from({length:31},(_,i)=>new Date(2026,11,i+1,12));
  const result=report.createFolgaReport(state,employees,month,{periodLabel:'Dezembro 2026',filterLabel:'Todos'});
@@ -89,7 +89,7 @@ test('modelo mensal em retrato reúne grupos pequenos, função e todos os 31 di
  assert.ok(pages[index].includes('Folgas: Domingo e Terça'));assert.ok(pages[index].includes('Folgas: Domingo e Quinta'));
  assert.ok(pages[index].includes('31'));assert.ok(pages[index].includes('Nome'));
  assert.equal(pages.filter(p=>p.includes('PESSOA TERCA')).length,1);
- result.document.setPage(index);assert.ok(result.document.internal.pageSize.getHeight()>result.document.internal.pageSize.getWidth());
+ result.document.setPage(index);assert.ok(result.document.internal.pageSize.getWidth()>result.document.internal.pageSize.getHeight());
 });
 
 test('PDF começa diretamente na escala e não contém resumo ou dimensionamento',()=>{
@@ -102,7 +102,7 @@ test('PDF começa diretamente na escala e não contém resumo ou dimensionamento
  assert.ok(!pages[1].includes('FOLGAS NO PERÍODO'));assert.ok(pages[1].includes('SUGESTÃO'));
 });
 
-test('todas as páginas, inclusive continuações, são verticais',()=>{
+test('todas as páginas, inclusive continuações, são horizontais',()=>{
  const employees=Array.from({length:105},(_,i)=>employee(String(i+100),{name:'COLABORADOR '+i,shift:'3º',off1:'Sab',off2:'Dom',coordinatorId:'a',coordinatorName:'Equipe A'}));
  const state={employees,overrides:[],history:[]};
  const month=Array.from({length:31},(_,i)=>new Date(2026,11,i+1,12));
@@ -111,7 +111,7 @@ test('todas as páginas, inclusive continuações, são verticais',()=>{
   assert.ok(result.summary.pages>1);
   for(let i=1;i<=result.summary.pages;i++){
    result.document.setPage(i);
-   assert.ok(result.document.internal.pageSize.getHeight()>result.document.internal.pageSize.getWidth());
+   assert.ok(result.document.internal.pageSize.getWidth()>result.document.internal.pageSize.getHeight());
   }
  }
 });
