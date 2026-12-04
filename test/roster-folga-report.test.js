@@ -11,10 +11,10 @@ try{
 }finally{fs.rmSync(folder,{recursive:true,force:true});}
 const employee=(id,extra={})=>({id,name:'Colaborador '+id,shift:'1º',code:'46',schedule:'06:00-10:00-11:00-15:00',active:true,included:true,off1:'Dom',off2:'Seg',role:'OPERADOR',note:'',...extra});
 const dates=Array.from({length:7},(_,i)=>new Date(2026,10,16+i,12));
-test('relatório executivo preserva folgas, ausências, revisões e estado de origem',async()=>{
+test('relatório de equipes preserva folgas, ausências, revisões e estado de origem',async()=>{
  const state={employees:[employee('1',{leader:true,leadershipLevel:'Supervisor'}),employee('2',{shift:'3º'}),employee('3',{included:false})],overrides:[{id:'2',date:'2026-11-18',status:'A',reason:'Ausência planejada'}],history:[]};
  const before=structuredClone(state),result=report.createFolgaReport(state,state.employees,dates,{periodLabel:'Semana 16 a 22/11/2026',filterLabel:'Todos',referenceDate:'2026-11-16'});
- assert.equal(result.summary.employees,3);assert.equal(result.summary.total,4);assert.equal(result.summary.absenceCount,1);assert.ok(result.summary.pages>=3);
+ assert.equal(result.summary.employees,3);assert.equal(result.summary.total,4);assert.equal(result.summary.absenceCount,1);assert.equal(result.summary.pages,1);
  const pdf=result.document.internal.pages.flat().join('\n');
  for(const text of ['Supervisor','Nome','Revisar','Folgas']){assert.ok(pdf.includes(text),text);}
  assert.ok(pdf.includes('OPERADOR'));assert.ok(!pdf.includes('Não definida'));assert.deepEqual(state,before);
@@ -25,7 +25,7 @@ test('relatório mensal mantém todas as datas e paginação e recusa seleção 
  const state={employees:[employee('1')],overrides:[],history:[]};
  const month=Array.from({length:30},(_,i)=>new Date(2026,10,i+1,12));
  const result=report.createFolgaReport(state,state.employees,month,{periodLabel:'Novembro 2026',filterLabel:'Todos'});
- assert.equal(result.summary.total,10);assert.ok(result.document.internal.pages.flat().join('\n').includes('30/11'));
+ assert.equal(result.summary.total,10);assert.ok(result.document.internal.pages.flat().join('\n').includes('30'));
  assert.throws(()=>report.createFolgaReport(state,[],month,{periodLabel:'',filterLabel:''}),/ao menos um/);
  assert.throws(()=>report.createFolgaReport(state,state.employees,[],{periodLabel:'',filterLabel:''}),/ao menos um/);
 });
@@ -90,4 +90,14 @@ test('modelo mensal reúne grupos pequenos, função e todos os 31 dias em uma p
  assert.ok(pages[index].includes('31'));assert.ok(pages[index].includes('Nome'));
  assert.equal(pages.filter(p=>p.includes('PESSOA TERCA')).length,1);
  result.document.setPage(index);assert.ok(result.document.internal.pageSize.getWidth()>result.document.internal.pageSize.getHeight());
+});
+
+test('PDF começa diretamente na escala e não contém resumo ou dimensionamento',()=>{
+ const employees=[employee('1',{name:'EQUIPE IMPRESSA',shift:'3º',off1:'Sab',off2:'Dom'})];
+ const state={employees,overrides:[],history:[]};
+ const result=report.createFolgaReport(state,employees,dates,{periodLabel:'Semana 16 a 22/11/2026',filterLabel:'Todos',suggestion:{hours:42,excluded:1,alerts:2}});
+ const pages=result.document.internal.pages.map(p=>(p||[]).join('\n'));
+ assert.equal(result.summary.pages,1);assert.ok(pages[1].includes('EQUIPE IMPRESSA'));
+ assert.ok(!pages[1].includes('DIMENSIONAMENTO'));assert.ok(!pages[1].includes('Distribuição diária'));
+ assert.ok(!pages[1].includes('FOLGAS NO PERÍODO'));assert.ok(pages[1].includes('SUGESTÃO'));
 });
