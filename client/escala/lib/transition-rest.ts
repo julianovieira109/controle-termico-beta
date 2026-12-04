@@ -27,7 +27,7 @@ export function repairTransitionRest(state:State,today:string){
    const marks=dates.map(d=>status(e,at(d),next));
    if(marks.filter(x=>x==='F').length!==1||marks.filter(x=>x==='T').length!==6)continue;
    const effective=changes[changes.length-1].effectiveDate;
-   const candidates=dates.filter(d=>d>=today&&d>=effective&&status(e,at(d),next)==='T').reverse();
+   const candidates=dates.filter(d=>d>today&&d>=effective&&status(e,at(d),next)==='T').reverse();
    const team=next.employees.filter(p=>p.shift===e.shift&&p.coordinatorId===e.coordinatorId&&p.active);
    let repaired=false;
    for(const date of candidates){
@@ -36,7 +36,7 @@ export function repairTransitionRest(state:State,today:string){
     const day=operationalCoverage(trial,team,date,defaultMinima,{},e.shift==='3º','Dom',1)[0];
     // On an operating day, all five functions must still be covered. On a closed day
     // no extra worker may be introduced by a correction (only a rest is added).
-    if(!day||(!day.closed&&(!day.adequate||day.shortages.length||day.gaps.length)))continue;
+    if(!day||!day.adequate||day.shortages.length||day.gaps.length)continue;
     next=trial;added.push(o);repaired=true;break;
    }
    if(!repaired)blocked.push({id:e.id,name:e.name,week});
