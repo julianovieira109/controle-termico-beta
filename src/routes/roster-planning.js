@@ -93,13 +93,14 @@ router.post('/auto-rest',async(req,res,next)=>{
    return !rest.included&&!rest.off1&&!rest.off2&&!e.fixedWednesday&&(!savedIds.has(e.officialEmployeeId)||String(e.note||'').startsWith('Turno oficial alterado:')||(!e.restRules?.length&&e.note==='Planejamento de jornada e folgas ainda não definido.'));
   }).map(e=>e.id);
   const batch=rules.suggestPendingRest(projected.state,today,ids);
-  response.autoBlocked=batch.blocked.length;response.autoWarnings=[...response.autoWarnings,...batch.warnings];
-  if(!batch.suggestions.length){await db.query('COMMIT');return res.json(response);}
-  const nextState=service.protect(batch.state,projected.state);
+  const transition=rules.repairTransitionRest(batch.state,today);
+  response.autoBlocked=batch.blocked.length+transition.blocked.length;response.autoWarnings=[...response.autoWarnings,...batch.warnings,...(transition.added.length?[transition.added.length+' folga(s) excepcional(is) de transição registrada(s); grupos fixos preservados.']:[]),...(transition.blocked.length?[transition.blocked.length+' transição(ões) ainda precisam de revisão por falta de cobertura ou data segura.']:[])];
+  if(!batch.suggestions.length&&!transition.added.length){await db.query('COMMIT');return res.json(response);}
+  const nextState=service.protect(transition.state,projected.state);
   const payload=service.serialize(nextState,current.payload,projected);
-  const result=await save(db,req,scope,current,payload,officialRows,'Automático — '+batch.suggestions.length+' colaboradores sem folgas: vigência '+today+'. Grupos existentes preservados.','AUTO_REST_ASSIGN');
+  const result=await save(db,req,scope,current,payload,officialRows,'Automático — '+batch.suggestions.length+' colaboradores sem folgas; '+transition.added.length+' folgas excepcionais de transição. Referência '+today+'. Grupos existentes preservados.','AUTO_REST_ASSIGN');
   await db.query('COMMIT');
-  res.json({...response,...result,autoAssigned:batch.suggestions.length});
+  res.json({...response,...result,autoAssigned:batch.suggestions.length+transition.added.length});
  }catch(error){if(db)await db.query('ROLLBACK');next(error);}finally{db?.release();}
 });
 router.put('/state',async(req,res,next)=>{
