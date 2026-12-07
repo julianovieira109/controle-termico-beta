@@ -69,6 +69,11 @@ export function simpleRoster(state:State,hours:40|42|44,requestedDate:string){
     return next;
    }
   }
+  if(ids.includes(e.id)&&e.id==='6216'&&e.shift==='1º'&&e.coordinatorName?.trim().toUpperCase()==='REGINALDO FERREIRA DA SILVA'&&e.name.trim().toUpperCase()==='PATRICK DOS SANTOS DOMICIANO'){
+   let next=withWeeklyFolgas(e,'Dom','Sex',date,true);
+   for(const rule of e.restRules||[])if(rule.effectiveDate>date&&rule.included!==false)next=withWeeklyFolgas(next,'Dom','Sex',rule.effectiveDate,true);
+   return next;
+  }
   const second=supportRestPairs[e.id];
   if(!second||!ids.includes(e.id)||e.shift!=='Outros'||e.coordinatorName?.trim().toUpperCase()!=='REGINALDO FERREIRA DA SILVA'||!e.role?.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().includes('SERVICOS GERAIS'))return e;
   let next=withWeeklyFolgas(e,'Dom',second,date,true);

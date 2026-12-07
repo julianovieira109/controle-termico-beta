@@ -141,3 +141,11 @@ test('Cirilo tem folgas próprias, inclusive exceções noturnas, sem mudar outr
  assert.deepEqual(p.state.employees.map(e=>rules.weeklyRestDays(e,date).join('/')),['Sex/Dom','Sex/Sab','Qui/Sab','Sex/Sab']);
  assert.ok(!rules.simpleRosterAlerts(p.state,p.ids,date).some(a=>a.includes('grupo fixo do 3º turno')));
 });
+
+test('Patrick do 1º turno de Reginaldo fica no grupo sexta e domingo',()=>{
+ const e=person('6216',{name:'PATRICK DOS SANTOS DOMICIANO',shift:'1º',coordinatorName:'REGINALDO FERREIRA DA SILVA',included:true,off1:'Dom',off2:'Sab'});
+ const original={employees:[e],overrides:[],history:[]};
+ const p=rules.simpleRoster(original,42,date);
+ assert.deepEqual(rules.weeklyRestDays(p.state.employees[0],date),['Sex','Dom']);
+ assert.deepEqual(rules.weeklyRestDays(e,date),['Sab','Dom']);
+});
