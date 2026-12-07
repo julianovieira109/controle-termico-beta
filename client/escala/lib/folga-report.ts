@@ -34,11 +34,11 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
  const weekdays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
  const dateLabel=(d:Date)=>`${weekdays[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
  doc.setProperties({title:options.suggestion?'Escala 5x2 - Sugestão de folgas':'Escala 5x2 - Planejamento de folgas',subject:options.periodLabel,author:context.companyName||'Controle Térmico',creator:'Planejamento 5x2'});
- const tableStyles={font:'helvetica',fontSize:9,cellPadding:6,lineColor:[135,135,135] as [number,number,number],lineWidth:0.3,textColor:[38,57,80] as [number,number,number],valign:'middle' as const};
+ const tableStyles={font:'helvetica',fontSize:9,cellPadding:6,lineColor:[135,135,135] as [number,number,number],lineWidth:0.3,textColor:[0,0,0] as [number,number,number],valign:'middle' as const};
  // One continuous table per coordinator. Keep actual daily marks; group by the
  // final recurring rule in the selected period instead of duplicating transition groups.
  for(const section of sections){
-  const block=dates,monthly=block.length>7,tableMargin=monthly?18:28;
+  const block=dates,monthly=block.length>7,tableMargin=monthly?14:24;
   const scheduleFor=(e:Employee,d:Date)=>{
    if(!options.suggestion)return journeyLabel(e,key(d));
    const j=selectedJourney(e,key(d));
@@ -46,6 +46,8 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   };
   const scheduleList=(e:Employee)=>[...new Set(block.filter(d=>availableForWork(e,d)).map(d=>scheduleFor(e,d)).filter(Boolean))];
   const schedules=[...new Set(section.employees.flatMap(scheduleList))].sort();
+  const dense=section.employees.length>45,small=section.employees.length<=20;
+  const bodyFont=monthly?(dense?7:small?9:7.6):(dense?8:9);
   const codes=[...new Set(section.employees.map(e=>e.code).filter(Boolean))].sort();
   const groups=new Map<string,{shift:string;label:string;members:Employee[]}>();
   const transitions=new Set<string>();
@@ -64,12 +66,12 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    const shift=group.shift==='Outros'?'Outros horários':group.shift+' turno';
    // Compact group header; print the shift only on its first group.
    const label=(previousShift!==group.shift?shift+' · ':'')+'Folgas: '+group.label+' ('+group.members.length+')';
-   body.push([{content:label,colSpan:block.length+3,styles:{fillColor:[195,195,195],textColor:[0,0,0],lineWidth:0.65,fontStyle:'bold',halign:'left',fontSize:monthly?7:8.2,cellPadding:monthly?1.1:2}}]);
+   body.push([{content:label,colSpan:block.length+3,styles:{fillColor:[195,195,195],textColor:[0,0,0],lineWidth:0.65,fontStyle:'bold',halign:'left',fontSize:monthly?bodyFont+0.6:9.4,cellPadding:monthly?0.7:2}}]);
    previousShift=group.shift;
    for(const e of group.members.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))){
     const dayCells=block.map(d=>{
      const value=reportStatus(e,d,state),primary=['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d));
-     return {content:value==='REV'?'R':value,styles:{fillColor:(value==='F'?(primary?[65,65,65]:[205,205,205]):value==='A'?[230,230,230]:value==='N'||value==='V'?[240,240,240]:[255,255,255]) as [number,number,number],textColor:(value==='F'?(primary?[255,255,255]:[0,0,0]):[40,50,60]) as [number,number,number],fontStyle:value==='T'?'normal' as const:'bold' as const}};
+     return {content:value==='REV'?'R':value,styles:{fillColor:(value==='F'?(primary?[65,65,65]:[205,205,205]):value==='A'?[230,230,230]:value==='N'||value==='V'?[240,240,240]:[255,255,255]) as [number,number,number],textColor:(value==='F'?(primary?[255,255,255]:[0,0,0]):[0,0,0]) as [number,number,number],fontStyle:value==='T'?'normal' as const:'bold' as const}};
     });
     const name=e.name+(isLeader(e)?' · '+leadershipLabel(e):'')+(transitions.has(e.id)?' *':'');
     const employeeSchedules=scheduleList(e);
@@ -79,23 +81,33 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   }
   doc.addPage('a4','landscape');
   const w=doc.internal.pageSize.getWidth(),availableWidth=w-2*tableMargin;
-  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(24,48,77);
+  doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(0,0,0);
   const titleLines=doc.splitTextToSize('Escala 5x2 - '+section.label+' ('+section.employees.length+' colaboradores)',availableWidth) as string[];
   doc.text(titleLines,tableMargin,20);
   let y=20+titleLines.length*13;
-  doc.setFontSize(7.5);doc.setFont('helvetica','normal');
+  doc.setFontSize(8);doc.setFont('helvetica','normal');
   doc.text(options.periodLabel,w-tableMargin,y,{align:'right'});
   const scaleLine=options.suggestion?'Escala sugerida: '+options.suggestion.hours+'h/semana'+(codes.length?' · Escala Senior: '+codes.join(', '):''):'Escala Senior: '+(codes.join(', ')||'Não informada');
   doc.text(scaleLine,tableMargin,y);y+=10;
   const scheduleLines=doc.splitTextToSize('Horários: '+schedules.map((schedule,i)=>schedules.length>1?'H'+(i+1)+': '+schedule:schedule).join(' | '),availableWidth) as string[];
   doc.text(scheduleLines,tableMargin,y);y+=scheduleLines.length*9;
   if(transitions.size){doc.text('* Mudança de folgas no período: grupo pela última regra; calendário mantém as marcações de cada data.',tableMargin,y);y+=9;}
-  const matWidth=monthly?30:36,nameWidth=monthly?170:230,roleWidth=monthly?180:150;
+  const matWidth=monthly?32:36,nameWidth=monthly?184:232,roleWidth=monthly?150:155;
   const dayWidth=(availableWidth-matWidth-nameWidth-roleWidth)/block.length;
   const columns:Record<number,object>={0:{cellWidth:matWidth},1:{cellWidth:nameWidth,halign:'left'},2:{cellWidth:roleWidth,halign:'left'}};
   block.forEach((_,i)=>columns[i+3]={cellWidth:dayWidth});
   const daysHead=block.map(d=>monthly?String(d.getDate())+'\n'+['D','S','T','Q','Q','S','S'][d.getDay()]:dateLabel(d).replace(' ','\n'));
-  autoTable(doc,{head:[['Matr.','Nome','Função',...daysHead]],body,startY:y+5,margin:{left:tableMargin,right:tableMargin,top:18,bottom:36},theme:'grid',tableWidth:availableWidth,styles:{...tableStyles,fontSize:monthly?6.2:8,cellPadding:monthly?0.35:1.6,overflow:'linebreak',halign:'center',lineWidth:0.45},headStyles:{fillColor:[225,225,225],textColor:[0,0,0],fontStyle:'bold',fontSize:monthly?6.2:7.5,cellPadding:monthly?0.8:1.6},columnStyles:columns,showHead:'everyPage',rowPageBreak:'avoid'});
+  autoTable(doc,{head:[['Matr.','Nome','Função',...daysHead]],body,startY:y+5,margin:{left:tableMargin,right:tableMargin,top:18,bottom:30},theme:'grid',tableWidth:availableWidth,styles:{...tableStyles,fontSize:bodyFont,cellPadding:monthly?(dense?0.15:0.55):1.5,overflow:'linebreak',halign:'center',lineWidth:0.45},headStyles:{fillColor:[225,225,225],textColor:[0,0,0],fontStyle:'bold',fontSize:monthly?Math.max(7,bodyFont-0.3):8.5,cellPadding:monthly?0.65:1.6},columnStyles:columns,didParseCell:data=>{
+    // Keep full names and functions on one line when practical, rather than
+    // letting a single long label expand an entire monthly row.
+    if(monthly&&data.section==='body'&&data.cell.colSpan===1&&[1,2].includes(data.column.index)){
+     const width=data.column.index===1?nameWidth:roleWidth;
+     doc.setFont('helvetica',data.cell.styles.fontStyle);doc.setFontSize(data.cell.styles.fontSize);
+     const measured=Math.max(...data.cell.text.map(t=>doc.getTextWidth(t)));
+     const limit=width-2;
+     if(measured>limit)data.cell.styles.fontSize=Math.max(6.2,Math.min(data.cell.styles.fontSize,Math.floor(data.cell.styles.fontSize*limit/measured*10)/10));
+    }
+    if(monthly&&data.column.index>=3&&block[data.column.index-3]?.getDay()===1){data.cell.styles.lineWidth={top:0.45,right:0.45,bottom:0.45,left:0.9};}},showHead:'everyPage',rowPageBreak:'avoid'});
  }
  // jsPDF starts with an empty page; only actual team pages remain in the output.
  doc.deletePage(1);
