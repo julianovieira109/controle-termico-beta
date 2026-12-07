@@ -83,3 +83,19 @@ test('3º turno corrige pares antigos fora do padrão e inclui novatos em apenas
  assert.equal(groups[0],'A');assert.equal(groups[1],'B');
  assert.ok(groups.every(g=>g==='A'||g==='B'));assert.deepEqual(before,snapshot);
 });
+
+test('Reginaldo 1º e 2º turnos usam somente Sex/Dom e Sab/Dom, inclusive regras antigas futuras',()=>{
+ const before=fixture();
+ before.employees=Array.from({length:12},(_,i)=> {
+  const e=person(i+1,{shift:i<6?'1º':'2º',coordinatorName:'REGINALDO FERREIRA DA SILVA',role:i%6<2?'LÍDER':'OPERADOR'});
+  return rules.withWeeklyFolgas(rules.withWeeklyFolgas(e,'Dom',i%3===0?'Sab':'Seg','2026-01-01',true),'Dom','Seg','2026-12-31',true);
+ });
+ before.employees.push(person(13,{coordinatorName:'Outro coordenador',included:true,off1:'Dom',off2:'Seg'}));
+ const snapshot=structuredClone(before),result=rules.simpleRoster(before,42,date);
+ for(const e of result.state.employees.slice(0,12))for(const day of [date,'2026-12-31','2027-01-04']){
+  assert.equal(rules.weeklyStatus(e,'Seg',day),'T');
+  assert.ok(['Sex/Dom','Sab/Dom'].includes(rules.weeklyRestDays(e,day).join('/')));
+ }
+ assert.equal(rules.weeklyStatus(result.state.employees[12],'Seg',date),'F');
+ assert.deepEqual(before,snapshot);
+});

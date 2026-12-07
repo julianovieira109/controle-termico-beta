@@ -18,7 +18,9 @@ const teamName=(employee:Employee)=>sectionOf(employee)+' · '+(employee.coordin
 export const fixedRestDay=(employee:Employee)=>employee.shift==='3º'?'Sab':'Dom';
 const weekday=(date:string)=>days[(new Date(date+'T12:00:00Z').getUTCDay()+6)%7];
 const at=(date:string)=>new Date(date+'T12:00:00');
-function configured(employee:Employee,date:string,planningOnly:boolean){if(planningOnly)return employee.shift==='3º'?Boolean(savedFixedGroup(employee,date)):planned(employee,date)&&weeklyRestDays(employee,date).length===2;return employee.included||Boolean(employee.off1||employee.off2||employee.restRules?.length||employee.weeklyPattern&&Object.keys(employee.weeklyPattern).length);}
+export function isPeakMondayTeam(employee:Employee){return ['1º','2º'].includes(employee.shift)&&norm(employee.coordinatorName||'')==='REGINALDO FERREIRA DA SILVA';}
+export function validPeakMondayPair(employee:Employee,date:string){const pair=weeklyRestDays(employee,date);return pair.length===2&&pair.includes('Dom')&&(pair.includes('Sex')||pair.includes('Sab'));}
+function configured(employee:Employee,date:string,planningOnly:boolean){if(planningOnly)return employee.shift==='3º'?Boolean(savedFixedGroup(employee,date)):planned(employee,date)&&(isPeakMondayTeam(employee)?validPeakMondayPair(employee,date):weeklyRestDays(employee,date).length===2);return employee.included||Boolean(employee.off1||employee.off2||employee.restRules?.length||employee.weeklyPattern&&Object.keys(employee.weeklyPattern).length);}
 function exclusion(state:State,employee:Employee,date:string,includeOffice:boolean,planningOnly=false){
  if((!planningOnly&&!employee.active)||!availableForWork(employee,at(date)))return 'Sem vínculo ativo na vigência';
  if(configured(employee,date,planningOnly))return 'Grupo e planejamento existentes preservados';
@@ -42,7 +44,7 @@ export function operationalDefaults(state:State,ids:string[],effectiveDate:strin
  const {members}=scope(state,ids,effectiveDate,includeOffice,planningOnly);const map=new Map<string,Employee[]>();
  for(const employee of members){const key=teamKey(employee);map.set(key,[...(map.get(key)||[]),employee]);}
  const teams=[...map].map(([key,team])=>{
-  const leaders=team.filter(isLeader).length;const groups=fixedRestDay(team[0])==='Sab'?2:Math.max(2,Math.min(6,leaders));const roles=new Map<string,Employee[]>();
+  const leaders=team.filter(isLeader).length;const groups=fixedRestDay(team[0])==='Sab'||isPeakMondayTeam(team[0])?2:Math.max(2,Math.min(6,leaders));const roles=new Map<string,Employee[]>();
   for(const employee of team){const key=roleKey(employee);roles.set(key,[...(roles.get(key)||[]),employee]);}
   return {key,name:teamName(team[0]),primary:fixedRestDay(team[0]),count:team.length,leaders,minimumPeople:Math.max(1,team.length-Math.ceil(team.length/groups)),minimumLeaders:1,roles:[...roles].map(([key,people])=>({key,name:people[0].role||'Cargo não informado',count:people.length,minimum:people.every(isLeader)?0:Math.max(1,people.length-Math.ceil(people.length/groups))})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))};
  }).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
@@ -65,7 +67,7 @@ export function generateOperational(state:State,ids:string[],config:OperationalC
   if(policy.minimumPeople*6>team.length*5)issues.push({team:policy.name,reason:'Capacidade semanal de equipe insuficiente para o mínimo escolhido em seis dias de operação por turno.'});
   if(policy.minimumLeaders*6>team.filter(isLeader).length*5)issues.push({team:policy.name,reason:'Capacidade semanal de liderança insuficiente: o descanso de um único líder exige substituição no grupo.'});
   for(const role of policy.roles){const available=team.filter(employee=>roleKey(employee)===role.key).length;if(role.minimum*6>available*5)issues.push({team:policy.name,reason:`${role.name}: ${available} pessoas em 5x2 não cobrem o mínimo ${role.minimum} em seis dias; revisar cobertura habilitada.`});}
-  const primary=policy.primary;const choices=primary==='Sab'?['Sex','Dom']:days.filter(day=>day!==primary);const sample=Array.from({length:7},(_,i)=>moveDay(config.effectiveDate,i));
+  const primary=policy.primary;const peak=isPeakMondayTeam(team[0]);const choices=primary==='Sab'?['Sex','Dom']:peak?['Sex','Sab']:days.filter(day=>day!==primary);const sample=Array.from({length:7},(_,i)=>moveDay(config.effectiveDate,i));
   const works=(employee:Employee,date:string)=>candidateIds.has(employee.id)?weekday(date)!==primary&&weekday(date)!==assignments.get(employee.id):status(employee,at(date),state)==='T';
   const groupOf=(employee:Employee)=>candidateIds.has(employee.id)?assignments.get(employee.id):weeklyRestDays(employee,config.effectiveDate).filter(day=>day!==primary)[0];
   function score(){let total=0;const counts:number[]=[];
@@ -83,12 +85,17 @@ export function generateOperational(state:State,ids:string[],config:OperationalC
   const anchorDays=()=>[...new Set(team.filter(isLeader).map(groupOf).filter((day):day is string=>Boolean(day)&&choices.includes(day!)))];
   const anchored=anchorDays();
   const workers=pending.filter(employee=>!isLeader(employee)).sort((a,b)=>{const size=(employee:Employee)=>team.filter(person=>roleKey(person)===roleKey(employee)).length;return size(a)-size(b)||roleKey(a).localeCompare(roleKey(b),'pt-BR')||a.id.localeCompare(b.id,'pt-BR');});
-  for(const employee of workers)choose(employee,primary==='Sab'?choices:anchored.length?anchored:choices);
-  for(let pass=0;pass<3;pass++){let changed=false;for(const employee of [...leaders,...workers]){const previous=assignments.get(employee.id)!;const before=score();const currentAnchors=anchorDays();choose(employee,isLeader(employee)||primary==='Sab'?choices:currentAnchors.length?currentAnchors:choices);if(score()>=before)assignments.set(employee.id,previous);else changed=true;}if(!changed)break;}
+  for(const employee of workers)choose(employee,primary==='Sab'||peak?choices:anchored.length?anchored:choices);
+  for(let pass=0;pass<3;pass++){let changed=false;for(const employee of [...leaders,...workers]){const previous=assignments.get(employee.id)!;const before=score();const currentAnchors=anchorDays();choose(employee,isLeader(employee)||primary==='Sab'||peak?choices:currentAnchors.length?currentAnchors:choices);if(score()>=before)assignments.set(employee.id,previous);else changed=true;}if(!changed)break;}
   for(const employee of pending)changes.push({id:employee.id,name:employee.name,team:policy.name,role:employee.role||'',leader:isLeader(employee),off1:primary,off2:assignments.get(employee.id)!});
  }
  const byId=new Map(changes.map(change=>[change.id,change]));
- const next={...state,employees:state.employees.map(employee=>{const change=byId.get(employee.id);return change?withWeeklyFolgas(employee,change.off1,change.off2,config.effectiveDate,true):employee;})};
+ const next={...state,employees:state.employees.map(employee=>{const change=byId.get(employee.id);let result=change?withWeeklyFolgas(employee,change.off1,change.off2,config.effectiveDate,true):employee;
+ if(config.planningOnly&&ids.includes(employee.id)&&isPeakMondayTeam(employee)&&!specialSchedule(employee)&&planned(result,config.effectiveDate)&&validPeakMondayPair(result,config.effectiveDate)){
+  const pair=restRule(result,config.effectiveDate);
+  for(const rule of employee.restRules||[])if(rule.effectiveDate>config.effectiveDate&&rule.included!==false&&!validPeakMondayPair(employee,rule.effectiveDate))result=withWeeklyFolgas(result,pair.off1,pair.off2,rule.effectiveDate,true);
+ }
+ return result;})};
  const coverage:OperationalResult['coverage']=[];const groups:OperationalResult['groups']=[];const dates=Array.from({length:28},(_,i)=>moveDay(config.effectiveDate,i));
  const seen=new Set<string>();const addIssue=(issue:OperationalIssue)=>{const key=JSON.stringify(issue);if(!seen.has(key)){seen.add(key);issues.push(issue);}};
  for(const policy of config.teams){

@@ -1,3 +1,4 @@
+import {selectedJourney,journeyText} from './journeys';
 import {displayPlanningStatus} from './planning-facts';
 import {unitContext} from '../bridge';
 import {jsPDF} from 'jspdf';
@@ -38,7 +39,13 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
  // final recurring rule in the selected period instead of duplicating transition groups.
  for(const section of sections){
   const block=dates,monthly=block.length>7,tableMargin=monthly?18:28;
-  const schedules=[...new Set(section.employees.flatMap(e=>block.filter(d=>availableForWork(e,d)).map(d=>journeyLabel(e,key(d)))))].sort();
+  const scheduleFor=(e:Employee,d:Date)=>{
+   if(!options.suggestion)return journeyLabel(e,key(d));
+   const j=selectedJourney(e,key(d));
+   return j?'Esc. '+(e.code||'—')+' · '+journeyText(j):'';
+  };
+  const scheduleList=(e:Employee)=>[...new Set(block.filter(d=>availableForWork(e,d)).map(d=>scheduleFor(e,d)).filter(Boolean))];
+  const schedules=[...new Set(section.employees.flatMap(scheduleList))].sort();
   const codes=[...new Set(section.employees.map(e=>e.code).filter(Boolean))].sort();
   const groups=new Map<string,{shift:string;label:string;members:Employee[]}>();
   const transitions=new Set<string>();
@@ -66,7 +73,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
      return {content:value==='REV'?'R':value,styles:{fillColor:(value==='F'?(primary?[254,226,227]:[224,235,252]):value==='A'?[255,242,204]:value==='N'||value==='V'?[235,239,244]:[255,255,255]) as [number,number,number],textColor:(value==='F'?(primary?[154,34,45]:[36,77,142]):[40,50,60]) as [number,number,number],fontStyle:value==='T'?'normal' as const:'bold' as const}};
     });
     const name=e.name+(isLeader(e)?' · '+leadershipLabel(e):'')+(transitions.has(e.id)?' *':'');
-    const employeeSchedules=[...new Set(block.filter(d=>availableForWork(e,d)).map(d=>journeyLabel(e,key(d))))];
+    const employeeSchedules=scheduleList(e);
     const functionLabel=(e.role||'—')+(schedules.length>1&&employeeSchedules.length?' · H'+employeeSchedules.map(label=>schedules.indexOf(label)+1).join('/H'):'');
     body.push([e.id,{content:name,styles:{fontStyle:isLeader(e)?'bold':'normal'}},functionLabel,...dayCells]);
    }

@@ -141,3 +141,11 @@ test('coordenador aparece uma vez com todos os turnos e transições agrupadas p
  assert.equal(pdf.match(/Folgas: Domingo e Sábado/g).length,1);
  assert.ok(pdf.includes('TESTE TRANSICAO *'));assert.ok(pdf.includes('calendário mantém'));
 });
+
+test('cabeçalho de sugestão associa código antigo ao horário novo sem repetir referência anterior',()=>{
+ const original=employee('1',{code:'46',schedule:'06:00-11:00-12:00-14:20'});
+ const e={...original,journeys:[{hours:42,option:1,start:'06:00',breakAfter:300,breakMinutes:60,effectiveDate:'2026-11-18'}]};
+ const result=report.createFolgaReport({employees:[e],overrides:[],history:[]},[e],dates,{periodLabel:'Semana',filterLabel:'Todos',suggestion:{hours:42,excluded:0,alerts:0}});
+ const pdf=result.document.internal.pages.flat().join('\n');
+ assert.ok(pdf.includes('Esc. 46'));assert.ok(pdf.includes('15:24'));assert.ok(!pdf.includes('14:20'));assert.ok(!pdf.includes('referência Senior'));
+});
