@@ -26,12 +26,32 @@ export function simpleRoster(state:State,hours:40|42|44,requestedDate:string){
  const ids=assigned.state.employees.filter(e=>availableForWork(e,new Date(date+'T12:00:00'))&&!excludedIds.has(e.id)).map(e=>e.id);
  const config=operationalDefaults(assigned.state,ids,date,true,true);
  const generated=generateOperational(assigned.state,ids,config);
+ // Balance operational leaders per coordinator, keeping already balanced fixed
+ // groups unchanged and moving only the surplus. Support leadership is not an
+ // operational substitute (estoque, WMS, prevenção, administrativo).
+ const leaderGroups=new Map<string,'A'|'B'>();
+ const teams=new Map<string,typeof generated.state.employees>();
+ for(const e of generated.state.employees){
+  if(!ids.includes(e.id)||e.shift!=='3º'||operationalRole(e)!=='Liderança')continue;
+  const key=e.coordinatorId||'unassigned';teams.set(key,[...(teams.get(key)||[]),e]);
+ }
+ for(const team of teams.values()){
+  const a=team.filter(e=>savedFixedGroup(e,date)==='A').sort((x,y)=>x.id.localeCompare(y.id,'pt-BR'));
+  const b=team.filter(e=>savedFixedGroup(e,date)==='B').sort((x,y)=>x.id.localeCompare(y.id,'pt-BR'));
+  const pending=team.filter(e=>!savedFixedGroup(e,date)).sort((x,y)=>x.id.localeCompare(y.id,'pt-BR'));
+  for(const e of pending)(a.length<=b.length?a:b).push(e);
+  while(a.length>b.length+1)b.push(a.pop()!);
+  while(b.length>a.length+1)a.push(b.pop()!);
+  for(const e of a)leaderGroups.set(e.id,'A');
+  for(const e of b)leaderGroups.set(e.id,'B');
+ }
  const employees=generated.state.employees.map(e=>{
   if(ids.includes(e.id)&&e.shift==='3º'){
    const role=operationalRole(e);
-   const nightSecond=role==='Carregador'||role==='Conferente'?'Sex':role==='Separador'||role==='Empilhadeira'?'Dom':null;
+   const leaderGroup=leaderGroups.get(e.id);
+   const nightSecond=role==='Carregador'||role==='Conferente'?'Sex':role==='Separador'||role==='Empilhadeira'?'Dom':leaderGroup?leaderGroup==='A'?'Sex':'Dom':null;
    if(nightSecond){
-    let next=withWeeklyFolgas(e,'Sab',nightSecond,date,true);
+    let next=leaderGroup&&savedFixedGroup(e,date)===leaderGroup?e:withWeeklyFolgas(e,'Sab',nightSecond,date,true);
     // Only proposal rules are changed; preserve historical dates and individual exceptions.
     for(const rule of e.restRules||[])if(rule.effectiveDate>date&&rule.included!==false)next=withWeeklyFolgas(next,'Sab',nightSecond,rule.effectiveDate,true);
     return next;

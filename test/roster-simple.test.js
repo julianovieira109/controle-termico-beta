@@ -121,3 +121,16 @@ test('3º turno distribui grupos pela função, preservando liderança, apoio, h
  assert.equal(rules.weeklyStatus(p.state.employees[6],'Qui',date),'F');
  assert.deepEqual(before,snapshot);
 });
+
+test('lideranças operacionais do 3º turno são divididas entre A e B sem alterar apoio',()=>{
+ const employees=Array.from({length:6},(_,i)=>person(i+1,{shift:'3º',role:i<4?'LÍDER DE EXPEDIÇÃO':'COORD. DE PREVENÇÃO DE PERDAS',schedule:'22:00-00:00-01:00-06:00',included:true,off1:'Sab',off2:'Sex'}));
+ const before={employees,overrides:[],history:[]},snapshot=structuredClone(before);
+ const p=rules.simpleRoster(before,42,date);
+ const leaders=p.state.employees.slice(0,4);
+ assert.equal(leaders.filter(e=>rules.savedFixedGroup(e,date)==='A').length,2);
+ assert.equal(leaders.filter(e=>rules.savedFixedGroup(e,date)==='B').length,2);
+ assert.ok(p.state.employees.slice(4).every(e=>rules.savedFixedGroup(e,date)==='A'));
+ const repeated=rules.simpleRoster(p.state,42,date);
+ assert.deepEqual(repeated.state.employees.map(e=>rules.savedFixedGroup(e,date)),p.state.employees.map(e=>rules.savedFixedGroup(e,date)));
+ assert.deepEqual(before,snapshot);
+});
