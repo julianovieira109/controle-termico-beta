@@ -47,7 +47,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   const scheduleList=(e:Employee)=>[...new Set(block.filter(d=>availableForWork(e,d)).map(d=>scheduleFor(e,d)).filter(Boolean))];
   const schedules=[...new Set(section.employees.flatMap(scheduleList))].sort();
   const dense=section.employees.length>45,small=section.employees.length<=20;
-  const bodyFont=monthly?(dense?7:small?9:7.6):(dense?8:9);
+  const bodyFont=monthly?(dense?7:small?10.5:7.6):(dense?8:9);
   const codes=[...new Set(section.employees.map(e=>e.code).filter(Boolean))].sort();
   const groups=new Map<string,{shift:string;label:string;members:Employee[]}>();
   const transitions=new Set<string>();
@@ -65,8 +65,9 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   for(const group of ordered){
    const shift=group.shift==='Outros'?'Outros horários':group.shift+' turno';
    // Compact group header; print the shift only on its first group.
-   const label=(previousShift!==group.shift?shift+' · ':'')+'Folgas: '+group.label+' ('+group.members.length+')';
-   body.push([{content:label,colSpan:block.length+3,styles:{fillColor:[195,195,195],textColor:[0,0,0],lineWidth:0.65,fontStyle:'bold',halign:'left',fontSize:monthly?bodyFont+0.6:9.4,cellPadding:monthly?0.7:2}}]);
+   const newShift=previousShift!==group.shift;
+   const label=(newShift?shift+' · ':'')+'Folgas: '+group.label+' ('+group.members.length+')';
+   body.push([{content:label,colSpan:block.length+3,styles:{fillColor:newShift?[100,100,100]:[210,210,210],textColor:newShift?[255,255,255]:[0,0,0],lineWidth:newShift?0.85:0.65,fontStyle:'bold',halign:'left',fontSize:monthly?bodyFont+0.6:9.4,cellPadding:monthly?(small?2:0.7):2}}]);
    previousShift=group.shift;
    for(const e of group.members.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))){
     const dayCells=block.map(d=>{
@@ -97,15 +98,17 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   const columns:Record<number,object>={0:{cellWidth:matWidth},1:{cellWidth:nameWidth,halign:'left'},2:{cellWidth:roleWidth,halign:'left'}};
   block.forEach((_,i)=>columns[i+3]={cellWidth:dayWidth});
   const daysHead=block.map(d=>monthly?String(d.getDate())+'\n'+['D','S','T','Q','Q','S','S'][d.getDay()]:dateLabel(d).replace(' ','\n'));
-  autoTable(doc,{head:[['Matr.','Nome','Função',...daysHead]],body,startY:y+5,margin:{left:tableMargin,right:tableMargin,top:18,bottom:30},theme:'grid',tableWidth:availableWidth,styles:{...tableStyles,fontSize:bodyFont,cellPadding:monthly?(dense?0.15:0.55):1.5,overflow:'linebreak',halign:'center',lineWidth:0.45},headStyles:{fillColor:[225,225,225],textColor:[0,0,0],fontStyle:'bold',fontSize:monthly?Math.max(7,bodyFont-0.3):8.5,cellPadding:monthly?0.65:1.6},columnStyles:columns,didParseCell:data=>{
+  autoTable(doc,{head:[['Matr.','Nome','Função',...daysHead]],body,startY:y+5,margin:{left:tableMargin,right:tableMargin,top:18,bottom:30},theme:'grid',tableWidth:availableWidth,styles:{...tableStyles,fontSize:bodyFont,cellPadding:monthly?(dense?0.15:small?2:0.55):1.5,overflow:'linebreak',halign:'center',lineWidth:0.45},headStyles:{fillColor:[225,225,225],textColor:[0,0,0],fontStyle:'bold',fontSize:monthly?Math.max(7,bodyFont-0.3):8.5,cellPadding:monthly?0.65:1.6},columnStyles:columns,didParseCell:data=>{
     // Keep full names and functions on one line when practical, rather than
     // letting a single long label expand an entire monthly row.
     if(monthly&&data.section==='body'&&data.cell.colSpan===1&&[1,2].includes(data.column.index)){
      const width=data.column.index===1?nameWidth:roleWidth;
      doc.setFont('helvetica',data.cell.styles.fontStyle);doc.setFontSize(data.cell.styles.fontSize);
      const measured=Math.max(...data.cell.text.map(t=>doc.getTextWidth(t)));
-     const limit=width-2;
-     if(measured>limit)data.cell.styles.fontSize=Math.max(6.2,Math.min(data.cell.styles.fontSize,Math.floor(data.cell.styles.fontSize*limit/measured*10)/10));
+     const vertical=dense?0.15:small?2:0.55;
+     data.cell.styles.cellPadding={top:vertical,bottom:vertical,left:2,right:2};
+     const limit=width-5;
+     if(measured>limit)data.cell.styles.fontSize=Math.max(6,Math.min(data.cell.styles.fontSize,Math.floor(data.cell.styles.fontSize*limit/measured*10)/10));
     }
     if(monthly&&data.column.index>=3&&block[data.column.index-3]?.getDay()===1){data.cell.styles.lineWidth={top:0.45,right:0.45,bottom:0.45,left:0.9};}},showHead:'everyPage',rowPageBreak:'avoid'});
  }
@@ -118,7 +121,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    doc.text('T Trabalho | F Folga: principal cinza escuro, segunda cinza claro | A Ausência | N Aviso | V Fora vínculo | R Revisar',margin,height-29);
    doc.text(`Emitido em ${generated}${options.updatedAt?' · Base salva em '+new Date(options.updatedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):''}`,margin,height-10);
   }
-  if(options.suggestion)doc.text('SUGESTÃO '+options.suggestion.hours+'h · Simulação não gravada',margin,height-20);
+  if(options.suggestion)doc.text('SUGESTÃO '+options.suggestion.hours+'h · Proposta para revisão (não oficial)',margin,height-20);
   doc.text(`Página ${page} de ${pages}`,width-margin,height-10,{align:'right'});
 
  }
