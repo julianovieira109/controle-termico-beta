@@ -4,7 +4,7 @@ import {availableForWork,issues,planned,weeklyRestDays,withWeeklyFolgas,type Sta
 import {moveDay,validDay} from './business-date';
 import {hourlyCoverage} from './leadership-hours';
 import {isLeader} from './leadership';
-import {savedFixedGroup} from './operational-dimension';
+import {savedFixedGroup,operationalRole} from './operational-dimension';
 // A weekly suggestion must not mix the legacy third-shift roster with an approved
 // fixed-group transition that takes effect during the proposed seven days.
 export function suggestionStartDate(state:State,date:string){
@@ -27,6 +27,16 @@ export function simpleRoster(state:State,hours:40|42|44,requestedDate:string){
  const config=operationalDefaults(assigned.state,ids,date,true,true);
  const generated=generateOperational(assigned.state,ids,config);
  const employees=generated.state.employees.map(e=>{
+  if(ids.includes(e.id)&&e.shift==='3º'){
+   const role=operationalRole(e);
+   const nightSecond=role==='Carregador'||role==='Conferente'?'Sex':role==='Separador'||role==='Empilhadeira'?'Dom':null;
+   if(nightSecond){
+    let next=withWeeklyFolgas(e,'Sab',nightSecond,date,true);
+    // Only proposal rules are changed; preserve historical dates and individual exceptions.
+    for(const rule of e.restRules||[])if(rule.effectiveDate>date&&rule.included!==false)next=withWeeklyFolgas(next,'Sab',nightSecond,rule.effectiveDate,true);
+    return next;
+   }
+  }
   const second=supportRestPairs[e.id];
   if(!second||!ids.includes(e.id)||e.shift!=='Outros'||e.coordinatorName?.trim().toUpperCase()!=='REGINALDO FERREIRA DA SILVA'||!e.role?.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().includes('SERVICOS GERAIS'))return e;
   let next=withWeeklyFolgas(e,'Dom',second,date,true);

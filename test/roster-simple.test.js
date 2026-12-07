@@ -109,3 +109,15 @@ test('duplas de serviços gerais de Reginaldo têm folgas intercaladas fixas',()
  }
  assert.deepEqual(state,before);
 });
+
+test('3º turno distribui grupos pela função, preservando liderança, apoio, histórico e outros turnos',()=>{
+ const roles=['CARREGADOR','CONFERENTE DE CARGA E DESCARGA','SEPARADOR','OP. DE EMPILHADEIRA II','LÍDER DE EXPEDIÇÃO','ASSISTENTE ADMINISTRATIVO'];
+ const employees=roles.map((role,i)=>({...person(i+1,{shift:'3º',role,schedule:'22:00-00:00-01:00-06:00',included:true,off1:'Sab',off2:i<2?'Dom':'Sex'}),restRules:[{effectiveDate:'2026-01-01',off1:'Sab',off2:i<2?'Dom':'Sex',included:true,pattern:{}},{effectiveDate:'2026-12-31',off1:'Sab',off2:i<2?'Dom':'Sex',included:true,pattern:{}}]}));
+ employees.push(person(7,{included:true,off1:'Dom',off2:'Qui'}));
+ const before={employees,overrides:[],history:[]},snapshot=structuredClone(before);
+ const p=rules.simpleRoster(before,42,date);
+ for(const day of [date,'2026-12-31'])assert.deepEqual(p.state.employees.slice(0,6).map(e=>rules.savedFixedGroup(e,day)),['A','A','B','B','A','A']);
+ assert.equal(rules.savedFixedGroup(p.state.employees[0],'2026-11-01'),'B');
+ assert.equal(rules.weeklyStatus(p.state.employees[6],'Qui',date),'F');
+ assert.deepEqual(before,snapshot);
+});
