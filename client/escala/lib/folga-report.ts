@@ -40,7 +40,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
  for(const section of sections){
   const block=dates,monthly=block.length>7,tableMargin=monthly?14:24;
   const scheduleFor=(e:Employee,d:Date)=>{
-   if(!options.suggestion)return journeyLabel(e,key(d));
+   if(!options.suggestion)return (section.employees.some(p=>p.shift!==e.shift)?'Esc. '+(e.code||'—')+' · ':'')+journeyLabel(e,key(d));
    const j=selectedJourney(e,key(d));
    return j?'Esc. '+(e.code||'—')+' · '+journeyText(j):'';
   };
@@ -49,6 +49,12 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   // Same font and row spacing for every coordinator in the report.
   const bodyFont=monthly?7:8;
   const codes=[...new Set(section.employees.map(e=>e.code).filter(Boolean))].sort();
+  const shifts=[...new Set(section.employees.map(e=>e.shift))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const shiftLabel=(shift:string)=>shift==='Outros'?'Outros horários':shift+' turno';
+  const shiftSchedules=shifts.map(shift=>{
+   const labels=[...new Set(section.employees.filter(e=>e.shift===shift).flatMap(scheduleList))].sort();
+   return shiftLabel(shift)+': '+(labels.map(label=>(schedules.length>1?'H'+(schedules.indexOf(label)+1)+': ':'')+label).join(' / ')||'Não informado');
+  });
   const groups=new Map<string,{shift:string;label:string;members:Employee[]}>();
   const transitions=new Set<string>();
   for(const e of section.employees){
@@ -88,9 +94,9 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   let y=20+titleLines.length*13;
   doc.setFontSize(8);doc.setFont('helvetica','normal');
   doc.text(options.periodLabel,w-tableMargin,y,{align:'right'});
-  const scaleLine=options.suggestion?'Escala sugerida: '+options.suggestion.hours+'h/semana'+(codes.length?' · Escala Senior: '+codes.join(', '):''):'Escala Senior: '+(codes.join(', ')||'Não informada');
+  const scaleLine=options.suggestion?'Escala sugerida: '+options.suggestion.hours+'h/semana'+(shifts.length===1&&codes.length?' · Escala Senior: '+codes.join(', '):''):shifts.length===1?'Escala Senior: '+(codes.join(', ')||'Não informada'):'Escalas Senior por turno';
   doc.text(scaleLine,tableMargin,y);y+=10;
-  const scheduleLines=doc.splitTextToSize('Horários: '+schedules.map((schedule,i)=>schedules.length>1?'H'+(i+1)+': '+schedule:schedule).join(' | '),availableWidth) as string[];
+  const scheduleLines=doc.splitTextToSize('Horários: '+shiftSchedules.join(' | '),availableWidth) as string[];
   doc.text(scheduleLines,tableMargin,y);y+=scheduleLines.length*9;
   if(transitions.size){doc.text('* Mudança de folgas no período: grupo pela última regra; calendário mantém as marcações de cada data.',tableMargin,y);y+=9;}
   const matWidth=monthly?32:36,nameWidth=monthly?196:232,roleWidth=monthly?160:155;

@@ -149,3 +149,13 @@ test('cabeçalho de sugestão associa código antigo ao horário novo sem repeti
  const pdf=result.document.internal.pages.flat().join('\n');
  assert.ok(pdf.includes('Esc. 46'));assert.ok(pdf.includes('15:24'));assert.ok(!pdf.includes('14:20'));assert.ok(!pdf.includes('referência Senior'));
 });
+
+test('horários de turnos distintos do mesmo coordenador ficam explicitamente identificados no cabeçalho',()=>{
+ const a=employee('1',{shift:'1º',code:'7',coordinatorId:'a',coordinatorName:'THIAGO',journeys:[{hours:42,option:1,start:'08:00',breakAfter:240,breakMinutes:90,effectiveDate:'2026-11-16'}]});
+ const b=employee('2',{shift:'3º',code:'56',coordinatorId:'a',coordinatorName:'THIAGO',journeys:[{hours:42,option:1,start:'22:00',breakAfter:120,breakMinutes:60,effectiveDate:'2026-11-16'}]});
+ const result=report.createFolgaReport({employees:[a,b],overrides:[],history:[]},[a,b],dates,{periodLabel:'Semana',filterLabel:'Todos',suggestion:{hours:42,excluded:0,alerts:0}});
+ const pdf=result.document.internal.pages.flat().join('\n');
+ assert.match(pdf,/1º turno: H\d+: Esc\. 7 · 08:00/);
+ assert.match(pdf,/3º turno: H\d+: Esc\. 56 · 22:00/);
+ assert.equal(result.summary.pages,1);
+});
