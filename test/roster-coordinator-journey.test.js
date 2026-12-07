@@ -23,3 +23,10 @@ test('5x2: distingue cargas semanais e usa somente jornadas vigentes',()=>{
  assert.ok(section.groups.some(g=>g.label.includes('42h/semana')));
  assert.ok(section.groups.some(g=>g.label.includes('referência Senior')));
 });
+
+test('calendário agrupa por turno e par de folgas na ordem operacional',()=>{
+ const {groupCoordinatorRest}=require('../src/generated/roster-rules.cjs');
+ const rows=[['1','Sab','Dom','1º'],['2','Dom','Sex','1º'],['3','Sab','Dom','3º'],['4','Sab','Sex','3º'],['5','Sex','Dom','1º']].map(([id,off1,off2,shift])=>({...employee(id,'PESSOA '+id,'46','r','REGINALDO',[journey]),shift,off1,off2,active:true,included:true}));
+ const [section]=groupCoordinatorRest(rows,[new Date('2026-12-07T12:00:00')]);
+ assert.deepEqual(section.groups.map(g=>g.employees.map(e=>e.id)),[['2','5'],['1'],['4'],['3']]);
+});

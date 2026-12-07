@@ -4,7 +4,7 @@ import {unitContext} from '../bridge';
 import {jsPDF} from 'jspdf';
 import {autoTable,type RowInput} from 'jspdf-autotable';
 import {key,planned,primaryRestDay,weeklyRestDays,availableForWork,type State,type Employee} from './roster';
-import {groupCoordinatorJourney,journeyLabel} from './roster-groups';
+import {groupCoordinatorJourney,journeyLabel,restPairRank} from './roster-groups';
 import {isLeader,leadershipLabel} from './leadership';
 const reportStatus=displayPlanningStatus;
 const restNames:Record<string,string>={Seg:'Segunda',Ter:'Terça',Qua:'Quarta',Qui:'Quinta',Sex:'Sexta',Sab:'Sábado',Dom:'Domingo'};
@@ -34,7 +34,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
  const weekdays=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
  const dateLabel=(d:Date)=>`${weekdays[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
  doc.setProperties({title:options.suggestion?'Escala 5x2 - Sugestão de folgas':'Escala 5x2 - Planejamento de folgas',subject:options.periodLabel,author:context.companyName||'Controle Térmico',creator:'Planejamento 5x2'});
- const tableStyles={font:'helvetica',fontSize:9,cellPadding:6,lineColor:[218,225,233] as [number,number,number],lineWidth:0.3,textColor:[38,57,80] as [number,number,number],valign:'middle' as const};
+ const tableStyles={font:'helvetica',fontSize:9,cellPadding:6,lineColor:[135,135,135] as [number,number,number],lineWidth:0.3,textColor:[38,57,80] as [number,number,number],valign:'middle' as const};
  // One continuous table per coordinator. Keep actual daily marks; group by the
  // final recurring rule in the selected period instead of duplicating transition groups.
  for(const section of sections){
@@ -57,20 +57,19 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    if(!groups.has(groupKey))groups.set(groupKey,{shift:e.shift,label,members:[]});
    groups.get(groupKey)!.members.push(e);
   }
-  const pairRank=(label:string)=>label==='Sexta e Sábado'?0:label==='Domingo e Sábado'?1:2;
-  const ordered=[...groups.values()].sort((a,b)=>a.shift.localeCompare(b.shift,'pt-BR')||(a.shift==='3º'?pairRank(a.label)-pairRank(b.label):0)||a.label.localeCompare(b.label,'pt-BR'));
+  const ordered=[...groups.values()].sort((a,b)=>a.shift.localeCompare(b.shift,'pt-BR')||(restPairRank(a.shift,a.label)-restPairRank(b.shift,b.label))||a.label.localeCompare(b.label,'pt-BR'));
   const body:RowInput[]=[];
   let previousShift='';
   for(const group of ordered){
    const shift=group.shift==='Outros'?'Outros horários':group.shift+' turno';
    // Compact group header; print the shift only on its first group.
    const label=(previousShift!==group.shift?shift+' · ':'')+'Folgas: '+group.label+' ('+group.members.length+')';
-   body.push([{content:label,colSpan:block.length+3,styles:{fillColor:[223,232,241],textColor:[24,48,77],fontStyle:'bold',halign:'left',fontSize:monthly?7:8.2,cellPadding:monthly?1.1:2}}]);
+   body.push([{content:label,colSpan:block.length+3,styles:{fillColor:[195,195,195],textColor:[0,0,0],lineWidth:0.65,fontStyle:'bold',halign:'left',fontSize:monthly?7:8.2,cellPadding:monthly?1.1:2}}]);
    previousShift=group.shift;
    for(const e of group.members.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))){
     const dayCells=block.map(d=>{
      const value=reportStatus(e,d,state),primary=['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d));
-     return {content:value==='REV'?'R':value,styles:{fillColor:(value==='F'?(primary?[254,226,227]:[224,235,252]):value==='A'?[255,242,204]:value==='N'||value==='V'?[235,239,244]:[255,255,255]) as [number,number,number],textColor:(value==='F'?(primary?[154,34,45]:[36,77,142]):[40,50,60]) as [number,number,number],fontStyle:value==='T'?'normal' as const:'bold' as const}};
+     return {content:value==='REV'?'R':value,styles:{fillColor:(value==='F'?(primary?[65,65,65]:[205,205,205]):value==='A'?[230,230,230]:value==='N'||value==='V'?[240,240,240]:[255,255,255]) as [number,number,number],textColor:(value==='F'?(primary?[255,255,255]:[0,0,0]):[40,50,60]) as [number,number,number],fontStyle:value==='T'?'normal' as const:'bold' as const}};
     });
     const name=e.name+(isLeader(e)?' · '+leadershipLabel(e):'')+(transitions.has(e.id)?' *':'');
     const employeeSchedules=scheduleList(e);
@@ -96,7 +95,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   const columns:Record<number,object>={0:{cellWidth:matWidth},1:{cellWidth:nameWidth,halign:'left'},2:{cellWidth:roleWidth,halign:'left'}};
   block.forEach((_,i)=>columns[i+3]={cellWidth:dayWidth});
   const daysHead=block.map(d=>monthly?String(d.getDate())+'\n'+['D','S','T','Q','Q','S','S'][d.getDay()]:dateLabel(d).replace(' ','\n'));
-  autoTable(doc,{head:[['Matr.','Nome','Função',...daysHead]],body,startY:y+5,margin:{left:tableMargin,right:tableMargin,top:18,bottom:36},theme:'grid',tableWidth:availableWidth,styles:{...tableStyles,fontSize:monthly?6.2:8,cellPadding:monthly?0.35:1.6,overflow:'linebreak',halign:'center',lineWidth:0.15},headStyles:{fillColor:[235,239,243],textColor:[34,43,55],fontStyle:'bold',fontSize:monthly?6.2:7.5,cellPadding:monthly?0.8:1.6},columnStyles:columns,showHead:'everyPage',rowPageBreak:'avoid'});
+  autoTable(doc,{head:[['Matr.','Nome','Função',...daysHead]],body,startY:y+5,margin:{left:tableMargin,right:tableMargin,top:18,bottom:36},theme:'grid',tableWidth:availableWidth,styles:{...tableStyles,fontSize:monthly?6.2:8,cellPadding:monthly?0.35:1.6,overflow:'linebreak',halign:'center',lineWidth:0.45},headStyles:{fillColor:[225,225,225],textColor:[0,0,0],fontStyle:'bold',fontSize:monthly?6.2:7.5,cellPadding:monthly?0.8:1.6},columnStyles:columns,showHead:'everyPage',rowPageBreak:'avoid'});
  }
  // jsPDF starts with an empty page; only actual team pages remain in the output.
  doc.deletePage(1);
@@ -104,7 +103,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
  for(let page=1;page<=pages;page++){
   doc.setPage(page);const width=doc.internal.pageSize.getWidth(),height=doc.internal.pageSize.getHeight();doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(80,96,112);
   if(page===1){
-   doc.text('T Trabalho | F Folga: principal em vermelho, segunda em azul | A Ausência | N Aviso | V Fora vínculo | R Revisar',margin,height-29);
+   doc.text('T Trabalho | F Folga: principal cinza escuro, segunda cinza claro | A Ausência | N Aviso | V Fora vínculo | R Revisar',margin,height-29);
    doc.text(`Emitido em ${generated}${options.updatedAt?' · Base salva em '+new Date(options.updatedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):''}`,margin,height-10);
   }
   if(options.suggestion)doc.text('SUGESTÃO '+options.suggestion.hours+'h · Simulação não gravada',margin,height-20);

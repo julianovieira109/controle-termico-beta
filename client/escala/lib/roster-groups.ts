@@ -1,6 +1,6 @@
 import {selectedJourney,journeyText} from './journeys';
 import {displaySchedule} from './planning-reference';
-import {planned,days,weeklyRestDays,primaryRestDay,type Employee} from './roster';
+import {planned,days,weeklyRestDays,primaryRestDay,availableForWork,key,type Employee} from './roster';
 import {employeeArea} from './areas';
 export function sectionOf(e:Employee){const area=employeeArea(e);if(area!=='Não definida')return area;if(['1º','2º','3º'].includes(e.shift))return e.shift+' turno';return area==='Não definida'?'Outros horários':area;}
 export function offGroup(e:Employee,date?:string){if(!planned(e,date))return {key:'pending',label:'A definir',off1:'',off2:''};const rest=weeklyRestDays(e,date);if(rest.length!==2)return {key:'pending-'+rest.join('-'),label:rest.length?'Revisar · '+rest.join('/'):'A definir',off1:'',off2:''};const off1=primaryRestDay(e,date),off2=rest.find(d=>d!==off1)!;return {key:off1+'-'+off2,label:'Grupo '+off1+'/'+off2,off1,off2};}
@@ -27,4 +27,27 @@ export function groupCoordinatorJourney(employees:Employee[],date:string):Coordi
  }
  const order=(a:Employee,b:Employee)=>a.name.localeCompare(b.name,'pt-BR')||a.id.localeCompare(b.id);
  return [...sections.values()].sort((a,b)=>Number(a.key==='unassigned')-Number(b.key==='unassigned')||a.label.localeCompare(b.label,'pt-BR')||a.key.localeCompare(b.key)).map(section=>({...section,groups:section.groups.sort((a,b)=>a.label.localeCompare(b.label,'pt-BR')).map(group=>({...group,employees:group.employees.sort(order)}))}));
+}
+
+const restNames:Record<string,string>={Seg:'Segunda',Ter:'Terça',Qua:'Quarta',Qui:'Quinta',Sex:'Sexta',Sab:'Sábado',Dom:'Domingo'};
+export function restPairLabel(e:Employee,date:string){
+ const pair=weeklyRestDays(e,date),order=['Dom','Seg','Ter','Qua','Qui','Sex','Sab'];
+ return planned(e,date)&&pair.length===2?[...pair].sort((a,b)=>order.indexOf(a)-order.indexOf(b)).map(d=>restNames[d]).join(' e '):'A definir';
+}
+export function restPairRank(shift:string,label:string){
+ const order=shift==='3º'?['Sexta e Sábado','Domingo e Sábado']:['Domingo e Sexta','Domingo e Sábado'];
+ const index=order.indexOf(label);return index<0?2:index;
+}
+export function groupCoordinatorRest(employees:Employee[],dates:Date[]):CoordinatorSection[]{
+ const sections=groupCoordinatorJourney(employees,key(dates[0]));
+ return sections.map(section=>{
+  const groups=new Map<string,JourneyGroup & {shift:string;pair:string}>();
+  for(const e of section.employees){
+   const last=dates.filter(d=>availableForWork(e,d)).at(-1),pair=last?restPairLabel(e,key(last)):'Fora de atividade';
+   const id=JSON.stringify([e.shift,pair]);
+   if(!groups.has(id))groups.set(id,{key:id,label:(e.shift==='Outros'?'Outros horários':e.shift+' turno')+' · Folgas: '+pair,shift:e.shift,pair,employees:[]});
+   groups.get(id)!.employees.push(e);
+  }
+  return {...section,groups:[...groups.values()].sort((a,b)=>a.shift.localeCompare(b.shift,'pt-BR')||restPairRank(a.shift,a.pair)-restPairRank(b.shift,b.pair)||a.pair.localeCompare(b.pair,'pt-BR')).map(g=>({...g,employees:g.employees.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))}))};
+ });
 }
