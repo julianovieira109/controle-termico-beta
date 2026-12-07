@@ -39,7 +39,9 @@ test('inserção abre revisão no painel sem impressão automática ou gravaçã
  assert.match(home,/setTab\('Escala mensal'\);setCalendarView\('week'\);setWeekAnchor\(next.date\)/);
  assert.match(home,/reviewing&&review\?review.state:savedState/);
  assert.match(home,/if\(reviewing&&review\)\{const normalized=normalizeRoster\(next\);/);
- assert.match(home,/return true;\}if\(state\)/);
+ assert.match(home,/await persistReview\(revised\);setReview\(revised\)/);
+ assert.match(home,/apiFetch\('\/review',\{method:'PUT'/);
+ assert.match(home,/load\(true\)/);
  assert.match(home,/suggestion:\{hours:review.hours,excluded:review.excluded,alerts:review.alerts\}/);
  assert.match(home,/Voltar à escala atual/);
 });

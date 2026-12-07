@@ -47,6 +47,28 @@ router.get('/options',async(req,res,next)=>{try{
  const [companies,branches]=await Promise.all([pool.query(`SELECT id,trade_name FROM companies WHERE active=TRUE${req.scope.isAdmin?'':' AND id=$1'} ORDER BY trade_name`,companyParams),pool.query(`SELECT id,company_id,name FROM branches WHERE active=TRUE${req.scope.isAdmin?'':' AND company_id=$1 AND id=ANY($2::uuid[])'} ORDER BY name`,branchParams)]);
  res.json({companies:companies.rows,branches:branches.rows,canEdit:req.scope.isAdmin||req.user.permissions?.['roster.manage']===true});
 }catch(error){next(error);}});
+// Personal review draft: isolated from the official roster and from other users.
+function reviewKey(req){return 'roster-review:'+req.user.sub;}
+router.get('/review',async(req,res,next)=>{try{
+ const scope=await unit(req);
+ const saved=(await pool.query('SELECT setting_value FROM system_settings WHERE company_id=$1 AND branch_id=$2 AND setting_key=$3',[scope.companyId,scope.branchId,reviewKey(req)])).rows[0]?.setting_value;
+ res.json({review:saved?.review||null,officialVersion:saved?.officialVersion||null,planVersion:saved?.planVersion??null});
+}catch(error){next(error);}});
+router.put('/review',async(req,res,next)=>{try{
+ const scope=await unit(req);
+ const review=req.body?.review;
+ if(Buffer.byteLength(JSON.stringify(req.body))>3000000)throw service.fail('Sugestão maior que 3 MB.',413);
+ if(!review||![40,42,44].includes(review.hours)||!require('../generated/roster-rules.cjs').validDay(review.date)||!Array.isArray(review.ids)||!review.ids.length||new Set(review.ids).size!==review.ids.length||!Number.isInteger(review.excluded)||!Number.isInteger(review.alerts))throw service.fail('Sugestão inválida.');
+ service.valid(review.state);
+ const [rows,current]=await Promise.all([official(pool,scope),plan(pool,scope)]);
+ const officialVersion=service.officialVersion(rows);
+ if(req.body.officialVersion!==officialVersion||req.body.planVersion!==current.version)throw service.fail('O cadastro ou planejamento mudou. Atualize a unidade antes de salvar a sugestão.',409);
+ const base=service.project(rows,current.payload).state;
+ const byId=new Map(base.employees.map(e=>[e.id,e]));
+ if(review.state.employees.length!==base.employees.length||new Set(review.state.employees.map(e=>e.id)).size!==base.employees.length||review.ids.some(id=>!byId.has(id))||review.state.employees.some(e=>!byId.has(e.id)||['officialEmployeeId','name','code','schedule','role','active','officialShift','admissionDate','dismissalDate','coordinatorId','coordinatorName'].some(k=>JSON.stringify(e[k]??null)!==JSON.stringify(byId.get(e.id)[k]??null))))throw service.fail('A sugestão contém dados oficiais divergentes.',409);
+ await pool.query('INSERT INTO system_settings(company_id,branch_id,setting_key,setting_value) VALUES($1,$2,$3,$4) ON CONFLICT(company_id,branch_id,setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value,updated_at=NOW()',[scope.companyId,scope.branchId,reviewKey(req),JSON.stringify({review,officialVersion,planVersion:current.version})]);
+ res.json({saved:true});
+}catch(error){next(error);}});
 router.get('/state',async(req,res,next)=>{try{
  const scope=await unit(req);const [officialRows,current]=await Promise.all([official(pool,scope),plan(pool,scope)]);const projected=service.project(officialRows,current.payload);
  res.json({state:projected.state,pending:projected.pending,hasMigrationPending:(current.payload.pending||[]).some(row=>row.source),version:current.version,updatedAt:current.updated_at||null,officialVersion:service.officialVersion(officialRows)});

@@ -15,8 +15,9 @@ function App(){
   const observer=new MutationObserver(observe);observer.observe(rosterSurface(),{subtree:true,childList:true});observe();
   return()=>{observer.disconnect();if(overflow!==null)document.body.style.overflow=overflow;};
  },[]);
+ const restoreUnit=useRef(false);
  const [options,setOptions]=useState<Options|null>(null),[company,setCompany]=useState(''),[branch,setBranch]=useState(''),[loaded,setLoaded]=useState(''),[error,setError]=useState(''),[saving,setSaving]=useState(false),[preview,setPreview]=useState<any>(null),[unitConfirmed,setUnitConfirmed]=useState(false),[partial,setPartial]=useState(false),[pending,setPending]=useState<any[]>([]),[hasMigrationPending,setHasMigrationPending]=useState(false);
- useEffect(()=>{fetch('/api/escalas-5x2/options',{headers:{Authorization:`Bearer ${sessionStorage.getItem('token')||''}`},cache:'no-store'}).then(readResponse<Options>).then(setOptions).catch(e=>setError(e.message));},[]);
+ useEffect(()=>{fetch('/api/escalas-5x2/options',{headers:{Authorization:`Bearer ${sessionStorage.getItem('token')||''}`},cache:'no-store'}).then(readResponse<Options>).then(value=>{setOptions(value);try{const p=JSON.parse(localStorage.getItem('roster-last-unit')||'null');if(p&&value.companies.some(c=>c.id===p.company)&&value.branches.some(b=>b.id===p.branch&&b.company_id===p.company)){restoreUnit.current=true;setCompany(p.company);setBranch(p.branch);}}catch{}}).catch(e=>setError(e.message));},[]);
  useEffect(()=>{
   if(!preview)return;const before=rosterActiveElement();const panel=rosterSurface().querySelector<HTMLElement>('.beta-preview');panel?.focus();
   const keys=(event:KeyboardEvent)=>{
@@ -39,9 +40,10 @@ function App(){
   if(!options||!company||!branch)return;setError('');setPreview(null);setSaving(true);
   const c=options.companies.find(row=>row.id===company)!,b=options.branches.find(row=>row.id===branch)!;
   setUnitContext({companyId:company,branchId:branch,companyName:c.trade_name||c.name||'',branchName:b.name||'',canEdit:options.canEdit,officialVersion:'',onSaving:setSaving});
-  try{const result=await readResponse(await apiFetch('/state'));setPending(result.pending||[]);setHasMigrationPending(Boolean(result.hasMigrationPending));setLoaded(`${company}/${branch}/${Date.now()}`);unitPanel.current?.removeAttribute('open');}
+  try{const result=await readResponse(await apiFetch('/state'));setPending(result.pending||[]);setHasMigrationPending(Boolean(result.hasMigrationPending));setLoaded(`${company}/${branch}/${Date.now()}`);try{localStorage.setItem('roster-last-unit',JSON.stringify({company,branch}));}catch{}unitPanel.current?.removeAttribute('open');}
   catch(e){setLoaded('');setError((e as Error).message);}finally{setSaving(false);}
  }
+ useEffect(()=>{if(restoreUnit.current&&options&&company&&branch){restoreUnit.current=false;void load();}},[options,company,branch]);
  useEffect(()=>{
   const reload=()=>{if(loaded&&!saving)void load();};window.addEventListener('escala:reload-unit',reload);return()=>window.removeEventListener('escala:reload-unit',reload);
  },[loaded,saving,company,branch,options]);

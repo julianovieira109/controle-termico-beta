@@ -51,6 +51,19 @@ if(!connectionString){test('PostgreSQL de planejamento: habilite ROSTER_TEST_DAT
   const result=await request('PUT','/state',{...current,action:'Planejamento teste'});assert.equal(result.status,200);assert.equal(result.data.version,1);assert.equal(await snapshot(),before);
   const audit=(await db.query("SELECT * FROM audit_logs WHERE entity='roster_plans'")).rows;assert.equal(audit.length,1);assert.equal(audit[0].user_id,fixture.actor);assert.equal(audit[0].details.branchId,fixture.a);assert.equal(audit[0].details.changes.employees[0].before.included,false);assert.equal(audit[0].details.changes.employees[0].after.included,true);
  });
+ test('review pessoal é recuperada e alterada sem tocar no planejamento oficial',async()=>{
+  const before=await snapshot(),current=(await request('GET','/state')).data;
+  const generated=require('../src/generated/roster-rules.cjs').simpleRoster(current.state,42,'2026-11-23');
+  const review={state:generated.state,ids:generated.ids,date:generated.effectiveDate,hours:42,excluded:0,alerts:0};
+  const payload={review,officialVersion:current.officialVersion,planVersion:current.version};
+  assert.equal((await request('PUT','/review',payload)).status,200);
+  assert.deepEqual((await request('GET','/review')).data.review,review);
+  assert.equal((await request('GET','/review',null,{...fixture.user,sub:fixture.otherActor})).data.review,null);
+  assert.equal((await request('PUT','/review',payload,{...fixture.user,permissions:{'roster.view':true}})).status,403);
+  assert.equal((await request('PUT','/review',{...payload,planVersion:100})).status,409);
+  assert.equal((await request('GET','/state')).data.version,current.version);
+  assert.equal(await snapshot(),before);
+ });
  test('simulador 5x2 não pode gravar planejamento nem alterar dados oficiais',async()=>{
   const before=await snapshot(),current=(await request('GET','/state')).data;
   current.state.employees[0].included=true;current.state.employees[0].off1='Dom';current.state.employees[0].off2='Seg';
