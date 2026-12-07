@@ -14,7 +14,7 @@ const dates=Array.from({length:7},(_,i)=>new Date(2026,10,16+i,12));
 test('relatório de equipes preserva folgas, ausências, revisões e estado de origem',async()=>{
  const state={employees:[employee('1',{leader:true,leadershipLevel:'Supervisor'}),employee('2',{shift:'3º'}),employee('3',{included:false})],overrides:[{id:'2',date:'2026-11-18',status:'A',reason:'Ausência planejada'}],history:[]};
  const before=structuredClone(state),result=report.createFolgaReport(state,state.employees,dates,{periodLabel:'Semana 16 a 22/11/2026',filterLabel:'Todos',referenceDate:'2026-11-16'});
- assert.equal(result.summary.employees,3);assert.equal(result.summary.total,4);assert.equal(result.summary.absenceCount,1);assert.equal(result.summary.pages,2);
+ assert.equal(result.summary.employees,3);assert.equal(result.summary.total,4);assert.equal(result.summary.absenceCount,1);assert.equal(result.summary.pages,1);
  const pdf=result.document.internal.pages.flat().join('\n');
  for(const text of ['Supervisor','Nome','Revisar','Folgas']){assert.ok(pdf.includes(text),text);}
  assert.ok(pdf.includes('OPERADOR'));assert.ok(!pdf.includes('Não definida'));assert.deepEqual(state,before);
@@ -128,4 +128,16 @@ test('3º turno imprime cabeçalho de horários e escala uma única vez e soment
  assert.ok(pdf.indexOf('Folgas: Sexta e Sábado')<pdf.indexOf('PESSOA A'));
  assert.ok(pdf.indexOf('Folgas: Domingo e Sábado')<pdf.indexOf('PESSOA B'));
  assert.ok(pdf.indexOf('PESSOA A')<pdf.indexOf('Folgas: Domingo e Sábado'));
+});
+
+test('coordenador aparece uma vez com todos os turnos e transições agrupadas pela última regra',()=>{
+ const employees=[employee('1',{name:'TESTE TRANSICAO',shift:'3º',code:'0056',off1:'Sab',off2:'Sex',coordinatorId:'a',coordinatorName:'COORDENADOR UNICO',restRules:[{effectiveDate:'2026-12-01',off1:'Sab',off2:'Sex',included:true,pattern:{}},{effectiveDate:'2026-12-13',off1:'Sab',off2:'Dom',included:true,pattern:{}}]}),employee('2',{shift:'3º',code:'0056',off1:'Sab',off2:'Dom',coordinatorId:'a',coordinatorName:'COORDENADOR UNICO'}),employee('3',{shift:'1º',coordinatorId:'a',coordinatorName:'COORDENADOR UNICO'})];
+ const month=Array.from({length:31},(_,i)=>new Date(2026,11,i+1,12)),state={employees,overrides:[],history:[]};
+ const result=report.createFolgaReport(state,employees,month,{periodLabel:'Dezembro 2026',filterLabel:'Todos'});
+ const pdf=result.document.internal.pages.flat().join('\n');
+ assert.equal(result.summary.pages,1);
+ assert.equal(pdf.match(/COORDENADOR UNICO/g).length,1);
+ assert.equal(pdf.match(/Horários:/g).length,1);
+ assert.equal(pdf.match(/Folgas: Domingo e Sábado/g).length,1);
+ assert.ok(pdf.includes('TESTE TRANSICAO *'));assert.ok(pdf.includes('calendário mantém'));
 });
