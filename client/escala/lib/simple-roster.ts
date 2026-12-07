@@ -1,6 +1,6 @@
 import {applyComparisonHours} from './schedule-comparison';
 import {operationalDefaults,generateOperational} from './operational-generator';
-import {availableForWork,issues,planned,weeklyRestDays,withWeeklyFolgas,type State} from './roster';
+import {availableForWork,issues,planned,weeklyRestDays,withWeeklyFolgas,type State,type Employee} from './roster';
 import {moveDay,validDay} from './business-date';
 import {hourlyCoverage} from './leadership-hours';
 import {isLeader} from './leadership';
@@ -19,6 +19,12 @@ export function suggestionStartDate(state:State,date:string){
 // Pares de apoio da equipe Reginaldo: manter uma pessoa de cada dupla
 // disponível na sexta e no sábado, sem alternar grupos semanalmente.
 const supportRestPairs:Record<string,string>={'11297':'Sex','7565':'Sab','9090':'Sex','6012':'Sab'};
+export function ciriloRestPair(e:Employee):[string,string]|null{
+ if(e.coordinatorName?.trim().toUpperCase()!=='CIRILO CAMPOS'||e.fixedWednesday)return null;
+ if(e.id==='9901')return ['Sex','Dom'];
+ if(e.id==='2488')return ['Qui','Sab'];
+ return ['Sex','Sab']; // Graciano and the remaining eligible team
+}
 export function simpleRoster(state:State,hours:40|42|44,requestedDate:string){
  const date=suggestionStartDate(state,requestedDate);
  const assigned=applyComparisonHours(state,hours,date);
@@ -32,7 +38,7 @@ export function simpleRoster(state:State,hours:40|42|44,requestedDate:string){
  const leaderGroups=new Map<string,'A'|'B'>();
  const teams=new Map<string,typeof generated.state.employees>();
  for(const e of generated.state.employees){
-  if(!ids.includes(e.id)||e.shift!=='3º'||operationalRole(e)!=='Liderança')continue;
+  if(!ids.includes(e.id)||e.shift!=='3º'||ciriloRestPair(e)||operationalRole(e)!=='Liderança')continue;
   const key=e.coordinatorId||'unassigned';teams.set(key,[...(teams.get(key)||[]),e]);
  }
  for(const team of teams.values()){
@@ -46,6 +52,12 @@ export function simpleRoster(state:State,hours:40|42|44,requestedDate:string){
   for(const e of b)leaderGroups.set(e.id,'B');
  }
  const employees=generated.state.employees.map(e=>{
+  const cirilo=ciriloRestPair(e);
+  if(cirilo&&ids.includes(e.id)){
+   let next=withWeeklyFolgas(e,cirilo[0],cirilo[1],date,true);
+   for(const rule of e.restRules||[])if(rule.effectiveDate>date&&rule.included!==false)next=withWeeklyFolgas(next,cirilo[0],cirilo[1],rule.effectiveDate,true);
+   return next;
+  }
   if(ids.includes(e.id)&&e.shift==='3º'){
    const role=operationalRole(e);
    const leaderGroup=leaderGroups.get(e.id);
@@ -71,7 +83,7 @@ export function simpleRosterAlerts(state:State,ids:string[],date:string){
  for(const employee of team){
   if(!employee.coordinatorId)alerts.add(`${employee.name}: líder/coordenador não vinculado; conferir a equipe.`);
   if(!employee.role?.trim())alerts.add(`${employee.name}: cargo não informado.`);
-  if(employee.shift==='3º'&&!savedFixedGroup(employee,date))alerts.add(`${employee.name}: grupo fixo do 3º turno deve ser Sex/Sáb ou Sáb/Dom.`);
+  if(employee.shift==='3º'&&!ciriloRestPair(employee)&&!savedFixedGroup(employee,date))alerts.add(`${employee.name}: grupo fixo do 3º turno deve ser Sex/Sáb ou Sáb/Dom.`);
   if(!planned(employee,date)||weeklyRestDays(employee,date).length!==2)alerts.add(`${employee.name}: confira as duas folgas.`);
   for(const issue of issues(employee,dates,state))alerts.add(`${employee.name}: ${issue}`);
  }

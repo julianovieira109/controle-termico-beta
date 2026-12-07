@@ -134,3 +134,10 @@ test('lideranças operacionais do 3º turno são divididas entre A e B sem alter
  assert.deepEqual(repeated.state.employees.map(e=>rules.savedFixedGroup(e,date)),p.state.employees.map(e=>rules.savedFixedGroup(e,date)));
  assert.deepEqual(before,snapshot);
 });
+
+test('Cirilo tem folgas próprias, inclusive exceções noturnas, sem mudar outros coordenadores',()=>{
+ const employees=['9901','11187','2488','2631'].map((id,i)=>person(id,{coordinatorName:'CIRILO CAMPOS',shift:i<3?'3º':'1º',role:'ASSISTENTE ADMINISTRATIVO',included:true,off1:'Dom',off2:'Seg',schedule:i<3?'22:00-00:00-01:00-06:00':'06:00-10:00-11:00-15:00'}));
+ const state={employees,overrides:[],history:[]},p=rules.simpleRoster(state,42,date);
+ assert.deepEqual(p.state.employees.map(e=>rules.weeklyRestDays(e,date).join('/')),['Sex/Dom','Sex/Sab','Qui/Sab','Sex/Sab']);
+ assert.ok(!rules.simpleRosterAlerts(p.state,p.ids,date).some(a=>a.includes('grupo fixo do 3º turno')));
+});

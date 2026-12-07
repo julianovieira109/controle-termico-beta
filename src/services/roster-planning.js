@@ -8,7 +8,7 @@ const name=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,
 const date=value=>value?new Date(value).toISOString().slice(0,10):'';
 const digest=value=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const pick=(object,keys)=>Object.fromEntries(keys.filter(key=>Object.hasOwn(object,key)).map(key=>[key,object[key]]));
-function officialVersion(rows){return digest(rows.map(row=>[row.id,row.registration,row.full_name,row.status,row.admission_date,row.termination_date,row.job_role_name,row.job_title,row.shift_id,row.shift_name,row.shift_senior_code,row.shift_description,row.coordinator_id,row.coordinator_name,row.coordinator_source,row.updated_at]));}
+function officialVersion(rows){return digest(rows.map(row=>[row.id,row.registration,row.full_name,row.status,row.admission_date,row.termination_date,row.job_role_name,row.job_title,row.shift_id,row.shift_name,row.shift_senior_code,row.shift_description,row.coordinator_id,row.coordinator_name,row.coordinator_source,row.updated_at,...(row.branch_id==='ef8b6680-9c2b-4141-b729-fc90a2f52db9'&&registration(row.registration)==='2488'?['cirilo-2026-12-07']:[])]));}
 function valid(state){
  if(!rules.validState(state)||state.history.length>500)throw fail('Planejamento inválido. Confira matrículas, folgas, jornadas, datas e exceções.');
  for(const employee of state.employees){
@@ -54,8 +54,11 @@ function project(rows,stored={}){
   const before=byOfficial.get(row.id)?.employee;
   const {shift,area}=classification(row.shift_name);
   const changed=updatedTurn(before,row,{shift,area});
-  const coordinator=changed?null:before?.planningCoordinator;
-  return {...{shift,included:false,off1:'',off2:'',note:'Planejamento de jornada e folgas ainda não definido.',area},...pick(before||{},planningFields),...changed,
+  // Confirmed Transzilog planning assignment: Michael belongs to Cirilo.
+  // Do not modify the official Senior employee or occurrences management.
+  const cirilo=id==='2488'&&name(row.full_name)==='MICHAEL LIMA DE SOUZA'&&row.branch_id==='ef8b6680-9c2b-4141-b729-fc90a2f52db9'&&row.company_id==='fb51c8d5-2b29-4ffb-81a1-e1f70247172a'?rows.find(p=>name(p.coordinator_name)==='CIRILO CAMPOS'&&p.coordinator_id):null;
+  const coordinator=cirilo?{id:cirilo.coordinator_id,name:cirilo.coordinator_name}:changed?null:before?.planningCoordinator;
+  return {...{shift,included:false,off1:'',off2:'',note:'Planejamento de jornada e folgas ainda não definido.',area},...pick(before||{},planningFields),...changed,...(cirilo?{planningCoordinator:coordinator}:{}),
    id,officialEmployeeId:row.id,name:row.full_name,code:row.shift_senior_code||'',schedule:row.shift_description||'',role:row.job_role_name||row.job_title||'',officialShift:row.shift_name||'',coordinatorId:coordinator?.id||row.coordinator_id||'',coordinatorName:coordinator?.name||row.coordinator_name||'',coordinatorSource:coordinator?'PLANEJAMENTO_5X2':row.coordinator_source||'',
    active:row.status==='ATIVO',admissionDate:date(row.admission_date),dismissalDate:date(row.termination_date),fixedWednesday:before?.fixedWednesday===true};
  });

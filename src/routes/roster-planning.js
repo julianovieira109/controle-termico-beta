@@ -19,7 +19,7 @@ async function unit(req,db=pool,lock=false){
  return {...rows[0],companyId,branchId};
 }
 async function official(db,scope,lock=false){
- const rows=(await db.query(`SELECT e.id,e.registration,e.full_name,e.status,e.admission_date,e.termination_date,e.updated_at,e.job_title,e.shift_id,j.name job_role_name,s.name shift_name,s.senior_code shift_senior_code,s.description shift_description
+ const rows=(await db.query(`SELECT e.id,e.company_id,e.branch_id,e.registration,e.full_name,e.status,e.admission_date,e.termination_date,e.updated_at,e.job_title,e.shift_id,j.name job_role_name,s.name shift_name,s.senior_code shift_senior_code,s.description shift_description
  FROM employees e LEFT JOIN job_roles j ON j.id=e.job_role_id LEFT JOIN shifts s ON s.id=e.shift_id WHERE e.company_id=$1 AND e.branch_id=$2 ORDER BY e.id${lock?' FOR SHARE OF e':''}`,[scope.companyId,scope.branchId])).rows;
  const settings=await db.query(`SELECT setting_value FROM system_settings WHERE company_id=$1 AND branch_id=$2 AND setting_key='occurrences-management' ORDER BY updated_at DESC,id DESC LIMIT 1${lock?' FOR SHARE':''}`,[scope.companyId,scope.branchId]);
  const management=settings.rows[0]?.setting_value||{};

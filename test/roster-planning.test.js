@@ -100,3 +100,15 @@ test('regra nova de 5x2 exige duas folgas, preserva legado e permite exceção p
  const legacy=structuredClone(three);assert.doesNotThrow(()=>service.protect(legacy,legacy));
  const dated=structuredClone(before);dated.overrides=[{id:'11447',date:'2026-11-13',status:'F',reason:'Exceção desta data'}];assert.equal(service.protect(dated,before).overrides.length,1);
 });
+
+test('Michael é vinculado ao Cirilo somente no planejamento da Transzilog',()=>{
+ const unit={branch_id:'ef8b6680-9c2b-4141-b729-fc90a2f52db9',company_id:'fb51c8d5-2b29-4ffb-81a1-e1f70247172a'};
+ const m=official({...unit,id:'michael',registration:'2488',full_name:'MICHAEL LIMA DE SOUZA',shift_name:'3° Turno',coordinator_id:'thiago',coordinator_name:'THIAGO COSTA GOMES'});
+ const c=official({...unit,id:'apoio',registration:'9901',full_name:'WELCRE RODRIGUES DE MIRANDA',coordinator_id:'cirilo',coordinator_name:'CIRILO CAMPOS'});
+ const result=service.project([m,c]).state.employees.find(e=>e.id==='2488');
+ assert.equal(result.coordinatorId,'cirilo');
+ assert.equal(result.coordinatorName,'CIRILO CAMPOS');
+ assert.equal(result.coordinatorSource,'PLANEJAMENTO_5X2');
+ assert.equal(m.coordinator_id,'thiago');
+ assert.equal(service.project([{...m,branch_id:'other'},c]).state.employees.find(e=>e.id==='2488').coordinatorId,'thiago');
+});
