@@ -1,6 +1,6 @@
 import {applyComparisonHours} from './schedule-comparison';
 import {operationalDefaults,generateOperational} from './operational-generator';
-import {availableForWork,issues,planned,weeklyRestDays,type State} from './roster';
+import {availableForWork,issues,planned,weeklyRestDays,withWeeklyFolgas,type State} from './roster';
 import {moveDay,validDay} from './business-date';
 import {hourlyCoverage} from './leadership-hours';
 import {isLeader} from './leadership';
@@ -16,6 +16,9 @@ export function suggestionStartDate(state:State,date:string){
  const weekday=new Date(effective+'T12:00:00Z').getUTCDay();
  return moveDay(effective,(8-weekday)%7);
 }
+// Pares de apoio da equipe Reginaldo: manter uma pessoa de cada dupla
+// disponível na sexta e no sábado, sem alternar grupos semanalmente.
+const supportRestPairs:Record<string,string>={'11297':'Sex','7565':'Sab','9090':'Sex','6012':'Sab'};
 export function simpleRoster(state:State,hours:40|42|44,requestedDate:string){
  const date=suggestionStartDate(state,requestedDate);
  const assigned=applyComparisonHours(state,hours,date);
@@ -23,7 +26,14 @@ export function simpleRoster(state:State,hours:40|42|44,requestedDate:string){
  const ids=assigned.state.employees.filter(e=>availableForWork(e,new Date(date+'T12:00:00'))&&!excludedIds.has(e.id)).map(e=>e.id);
  const config=operationalDefaults(assigned.state,ids,date,true,true);
  const generated=generateOperational(assigned.state,ids,config);
- return {state:generated.state,ids,count:assigned.count,excluded:assigned.excluded,effectiveDate:date,requestedDate};
+ const employees=generated.state.employees.map(e=>{
+  const second=supportRestPairs[e.id];
+  if(!second||!ids.includes(e.id)||e.shift!=='Outros'||e.coordinatorName?.trim().toUpperCase()!=='REGINALDO FERREIRA DA SILVA'||!e.role?.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().includes('SERVICOS GERAIS'))return e;
+  let next=withWeeklyFolgas(e,'Dom',second,date,true);
+  for(const rule of e.restRules||[])if(rule.effectiveDate>date&&rule.included!==false)next=withWeeklyFolgas(next,'Dom',second,rule.effectiveDate,true);
+  return next;
+ });
+ return {state:{...generated.state,employees},ids,count:assigned.count,excluded:assigned.excluded,effectiveDate:date,requestedDate};
 }
 export function simpleRosterAlerts(state:State,ids:string[],date:string){
  const alerts=new Set<string>(),dates=Array.from({length:7},(_,i)=>new Date(moveDay(date,i)+'T12:00:00'));

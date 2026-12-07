@@ -99,3 +99,13 @@ test('Reginaldo 1º e 2º turnos usam somente Sex/Dom e Sab/Dom, inclusive regra
  assert.equal(rules.weeklyStatus(result.state.employees[12],'Seg',date),'F');
  assert.deepEqual(before,snapshot);
 });
+
+test('duplas de serviços gerais de Reginaldo têm folgas intercaladas fixas',()=>{
+ const employees=['11297','7565','9090','6012'].map(id=>person(id,{shift:'Outros',coordinatorName:'REGINALDO FERREIRA DA SILVA',role:'AUX.SERVIÇOS GERAIS',included:true,off1:'Dom',off2:'Seg'}));
+ const state={employees,overrides:[],history:[]},before=structuredClone(state);
+ const r=rules.simpleRoster(state,42,date);
+ for(const day of [date,'2026-12-31']){
+  assert.deepEqual(r.state.employees.map(e=>rules.weeklyRestDays(e,day).join('/')),['Sex/Dom','Sab/Dom','Sex/Dom','Sab/Dom']);
+ }
+ assert.deepEqual(state,before);
+});
