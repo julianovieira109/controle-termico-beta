@@ -1,0 +1,10 @@
+"use strict";
+const {test}=require("node:test"),a=require("node:assert/strict"),m=require("../public/js/dp360-indicators");
+const e={id:"1",name:"Pessoa A",coordinator:"Equipe A",shift:"3º",admission:"2026-11-01",shiftCode:"0007",shiftDescription:"22:00-02:00-03:00-06:00"};
+const p={employee_id:"1",work_date:"2026-12-08",point_state:"WORKED",schedule_code:"7",markings:["22:00","02:00","02:45","06:00"],bh_validated:true,bh_negative_minutes:15,bh_positive_minutes:0};
+const f={employee_id:"1",work_date:"2026-12-07",point_state:"FALTA",absence_minutes:480,bh_validated:false};
+const base={month:"2026-12",start:"2026-11-19",end:"2026-12-18",today:"2026-12-09",employees:[e,{id:"2",name:"Pessoa B",coordinator:"Equipe B"}],days:[p,f],sheetSources:[null,null]};
+test("intervalo de madrugada exige quatro marcações e código compatível",()=>{a.equal(m.interval(p,e),15);a.equal(m.interval({...p,schedule_code:"8"},e),null);a.equal(m.interval({...p,markings:["22:00","02:00","06:00"]},e),null);});
+test("cobertura e BH não inventam dados",()=>{const r=m.aggregate(base,"2026-09-10");a.equal(r.total.active,2);a.equal(r.total.records,1);a.equal(r.total.novices,1);a.equal(r.total.absences,1);a.equal(r.total.unlocated,0);a.equal(r.total.bhNegative,15);a.equal(r.total.bhUnverified,1);a.equal(r.total.intervals,1);});
+test("justificativa depende das duas fontes e data vizinha",()=>{a.equal(m.aggregate({...base,sheetSources:[[],[]]},"2026-09-10").total.unlocated,1);a.equal(m.aggregate({...base,sheetSources:[[{name:"Pessoa A",date:"2026-12-08"}],[]]},"2026-09-10").total.unlocated,0);});
+test("duplicados e dias abertos não entram nos indicadores",()=>{a.equal(m.aggregate({...base,days:[p,p,f]},"2026-09-10").total.duplicateDays,1);a.equal(m.aggregate({...base,days:[{...p,work_date:"2026-12-09"}]},"2026-09-10").total.records,0);});
