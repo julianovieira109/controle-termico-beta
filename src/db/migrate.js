@@ -821,6 +821,23 @@ WHERE active=TRUE
   AND (BTRIM(senior_code)::numeric)::text='7'
   AND REGEXP_REPLACE(description,'\\s','','g') ILIKE '%08:0012PRE13:30PRE18:00%';
 
+
+-- Histórico de cobertura DP: somente contagens agregadas, sem registros individuais.
+CREATE TABLE IF NOT EXISTS dp_daily_review_history (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ company_id UUID NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+ branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+ competence VARCHAR(7) NOT NULL,
+ period_start DATE NOT NULL,
+ period_end DATE NOT NULL,
+ reference_day DATE NOT NULL,
+ active_count INTEGER NOT NULL CHECK(active_count>=0),
+ imported_count INTEGER NOT NULL CHECK(imported_count>=0 AND imported_count<=active_count),
+ created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_dp_review_history_unit ON dp_daily_review_history(company_id,branch_id,competence,created_at DESC);
+
 `;
 
 (async()=>{
