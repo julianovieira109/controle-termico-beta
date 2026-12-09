@@ -648,7 +648,7 @@ router.get("/occurrences/daily-review",requireOccurrencesAccess,async(req,res,ne
     if(start>=today)return res.status(400).json({error:"Competência sem dias encerrados."});
     const [catalog,settings,points]=await Promise.all([
       pool.query(`SELECT e.id,e.full_name,e.registration,e.shift_id,e.status,e.admission_date::text admission,
-        s.name shift_name FROM employees e LEFT JOIN shifts s ON s.id=e.shift_id
+        s.name shift_name,s.senior_code shift_senior_code,s.description shift_description FROM employees e LEFT JOIN shifts s ON s.id=e.shift_id
         WHERE e.company_id=$1::uuid AND e.branch_id=$2::uuid AND UPPER(TRIM(e.status))='ATIVO' ORDER BY e.full_name,e.id`,[companyId,branchId]),
       pool.query("SELECT setting_value FROM system_settings WHERE company_id=$1 AND branch_id=$2 AND setting_key='occurrences-management' ORDER BY updated_at DESC,id DESC LIMIT 1",[companyId,branchId]),
       pool.query(`SELECT p.employee_id,p.work_date::text work_date,p.schedule_code,p.markings,p.point_state,p.occurrence,
@@ -662,7 +662,7 @@ router.get("/occurrences/daily-review",requireOccurrencesAccess,async(req,res,ne
     const employees=catalog.rows.map(e=>{
       const coordinator=OccurrencesManagement.resolveCoordinator(cfg,cfg.employeeCoordinators?.[e.id],catalog.rows)||
         OccurrencesManagement.resolveCoordinator(cfg,cfg.shiftCoordinators?.[e.shift_id],catalog.rows);
-      return {id:e.id,registration:e.registration,name:e.full_name,shift:e.shift_name||"Sem turno",coordinator:coordinator?.name||"Sem coordenador",admission:e.admission||null};
+      return {id:e.id,registration:e.registration,name:e.full_name,shift:e.shift_name||"Sem turno",coordinator:coordinator?.name||"Sem coordenador",admission:e.admission||null,shiftCode:e.shift_senior_code||null,shiftDescription:e.shift_description||null};
     });
     res.set("Cache-Control","no-store");
     const shiftDate=(value,offset)=>{const t=new Date(value+"T00:00:00Z");t.setUTCDate(t.getUTCDate()+offset);return t.toISOString().slice(0,10);};
