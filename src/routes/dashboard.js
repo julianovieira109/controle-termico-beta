@@ -4,6 +4,7 @@ const {authenticate,applyScope,requirePermission,requireOccurrencesAccess}=requi
 const DashboardAlerts=require("../lib/dashboard-alerts");
 const OccurrencesManagement=require("../lib/occurrences-management");
 const audit=require("../db/audit");
+const {readSources:readDpSources}=require("../services/daily-dp-sheets");
 const router=express.Router();
 router.use(authenticate,applyScope,requirePermission("dashboard.view"));
 router.use(require("../middleware/validate-filters").validateFilters);
@@ -664,8 +665,43 @@ router.get("/occurrences/daily-review",requireOccurrencesAccess,async(req,res,ne
       return {id:e.id,registration:e.registration,name:e.full_name,shift:e.shift_name||"Sem turno",coordinator:coordinator?.name||"Sem coordenador",admission:e.admission||null};
     });
     res.set("Cache-Control","no-store");
-    res.json({month,start,end,today,employees,days:points.rows,source:"CARTAO_IMPORTADO",sourceCoverage:"UNVERIFIED"});
+    const shiftDate=(value,offset)=>{const t=new Date(value+"T00:00:00Z");t.setUTCDate(t.getUTCDate()+offset);return t.toISOString().slice(0,10);};
+    const sheetResult=await readDpSources({companyId,branchId,names:employees.map(e=>e.name),start:shiftDate(start,-1),end:shiftDate(end,1)});
+    res.json({month,start,end,today,employees,days:points.rows,source:"CARTAO_IMPORTADO",sourceCoverage:"UNVERIFIED",sheetState:sheetResult.state,sheetSources:sheetResult.sources});
   }catch(error){next(error);}
+});
+
+
+async function dailyHistoryScope(req,res){
+ if(req.user?.role!=="ADMIN"||req.user?.isMasterAdmin!==true){res.status(403).json({error:"Histórico restrito ao Administrador Master."});return null;}
+ const companyId=String(req.query.companyId||"").trim().toLowerCase(),branchId=String(req.query.branchId||"").trim().toLowerCase(),month=String(req.query.month||"");
+ if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)){res.status(400).json({error:"Competência inválida."});return null;}
+ await assertManagementUnit(req,companyId,branchId);
+ const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+ const [y,m]=month.split("-").map(Number),start=new Date(Date.UTC(y,m-2,19)).toISOString().slice(0,10),end=new Date(Date.UTC(y,m-1,18)).toISOString().slice(0,10);
+ if(start>=today){res.status(400).json({error:"Competência sem dias encerrados."});return null;}
+ return {companyId,branchId,month,today,start,end};
+}
+router.get("/occurrences/daily-review/history",requireOccurrencesAccess,async(req,res,next)=>{
+ try{const u=await dailyHistoryScope(req,res);if(!u)return;
+ const {rows}=await pool.query(`SELECT id,competence,period_start::text,period_end::text,reference_day::text,active_count,imported_count,created_at
+ FROM dp_daily_review_history WHERE company_id=$1::uuid AND branch_id=$2::uuid AND competence=$3 ORDER BY created_at DESC LIMIT 50`,[u.companyId,u.branchId,u.month]);
+ res.set("Cache-Control","no-store");res.json({history:rows});
+ }catch(e){next(e);}
+});
+router.post("/occurrences/daily-review/history",requireOccurrencesAccess,async(req,res,next)=>{
+ try{const u=await dailyHistoryScope(req,res);if(!u)return;
+ const {rows}=await pool.query(`WITH counts AS (
+ SELECT COUNT(*)::int active_count,COUNT(*) FILTER (WHERE EXISTS (
+ SELECT 1 FROM employee_point_days p WHERE p.employee_id=e.id AND p.company_id=$1::uuid AND p.branch_id=$2::uuid
+ AND p.work_date BETWEEN $4::date AND $5::date AND p.work_date<$6::date))::int imported_count
+ FROM employees e WHERE e.company_id=$1::uuid AND e.branch_id=$2::uuid AND UPPER(TRIM(e.status))='ATIVO')
+ INSERT INTO dp_daily_review_history(company_id,branch_id,competence,period_start,period_end,reference_day,active_count,imported_count,created_by)
+ SELECT $1::uuid,$2::uuid,$3,$4::date,$5::date,$6::date,active_count,imported_count,$7::uuid FROM counts
+ RETURNING id,competence,active_count,imported_count,created_at`,[u.companyId,u.branchId,u.month,u.start,u.end,u.today,req.user.sub]);
+ await audit(req,"DP_REVIEW_COVERAGE_SAVED","dp_daily_review_history",rows[0].id,{companyId:u.companyId,branchId:u.branchId,competence:u.month});
+ res.set("Cache-Control","no-store");res.status(201).json(rows[0]);
+ }catch(e){next(e);}
 });
 
 module.exports=router;
