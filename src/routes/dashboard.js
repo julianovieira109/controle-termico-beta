@@ -630,4 +630,42 @@ router.put("/occurrences/management",requireOccurrencesAccess,async(req,res,next
   }finally{client?.release();}
 });
 
+
+/* Conferência DP: leitura restrita ao Master e a uma única unidade.
+ * Não altera ponto, cadastros, configurações nem folha. */
+router.get("/occurrences/daily-review",requireOccurrencesAccess,async(req,res,next)=>{
+  try{
+    if(req.user?.role!=="ADMIN"||req.user?.isMasterAdmin!==true)return res.status(403).json({error:"Conferência integrada disponível exclusivamente ao Administrador Master durante a homologação."});
+    const companyId=String(req.query.companyId||"").trim().toLowerCase(),branchId=String(req.query.branchId||"").trim().toLowerCase();
+    const month=String(req.query.month||"");
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))return res.status(400).json({error:"Competência inválida."});
+    await assertManagementUnit(req,companyId,branchId);
+    const today=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+    const [year,mm]=month.split("-").map(Number);
+    const start=new Date(Date.UTC(year,mm-2,19)).toISOString().slice(0,10);
+    const end=new Date(Date.UTC(year,mm-1,18)).toISOString().slice(0,10);
+    if(start>=today)return res.status(400).json({error:"Competência sem dias encerrados."});
+    const [catalog,settings,points]=await Promise.all([
+      pool.query(`SELECT e.id,e.full_name,e.registration,e.shift_id,e.status,e.admission_date::text admission,
+        s.name shift_name FROM employees e LEFT JOIN shifts s ON s.id=e.shift_id
+        WHERE e.company_id=$1::uuid AND e.branch_id=$2::uuid AND UPPER(TRIM(e.status))='ATIVO' ORDER BY e.full_name,e.id`,[companyId,branchId]),
+      pool.query("SELECT setting_value FROM system_settings WHERE company_id=$1 AND branch_id=$2 AND setting_key='occurrences-management' ORDER BY updated_at DESC,id DESC LIMIT 1",[companyId,branchId]),
+      pool.query(`SELECT p.employee_id,p.work_date::text work_date,p.schedule_code,p.markings,p.point_state,p.occurrence,
+        p.absence_minutes,p.bh_positive_minutes,p.bh_negative_minutes,p.bh_validated
+        FROM employee_point_days p JOIN employees e ON e.id=p.employee_id
+        WHERE p.company_id=$1::uuid AND p.branch_id=$2::uuid AND e.company_id=$1::uuid AND e.branch_id=$2::uuid
+        AND UPPER(TRIM(e.status))='ATIVO' AND p.work_date BETWEEN $3::date AND $4::date AND p.work_date<$5::date
+        ORDER BY p.employee_id,p.work_date`,[companyId,branchId,start,end,today])
+    ]);
+    const cfg=settings.rows[0]?.setting_value||{};
+    const employees=catalog.rows.map(e=>{
+      const coordinator=OccurrencesManagement.resolveCoordinator(cfg,cfg.employeeCoordinators?.[e.id],catalog.rows)||
+        OccurrencesManagement.resolveCoordinator(cfg,cfg.shiftCoordinators?.[e.shift_id],catalog.rows);
+      return {id:e.id,registration:e.registration,name:e.full_name,shift:e.shift_name||"Sem turno",coordinator:coordinator?.name||"Sem coordenador",admission:e.admission||null};
+    });
+    res.set("Cache-Control","no-store");
+    res.json({month,start,end,today,employees,days:points.rows,source:"CARTAO_IMPORTADO",sourceCoverage:"UNVERIFIED"});
+  }catch(error){next(error);}
+});
+
 module.exports=router;
