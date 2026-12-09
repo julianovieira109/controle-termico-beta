@@ -45,7 +45,7 @@
   <link rel="stylesheet" href="/css/imports-center.css?v=1.0.31-beta.88">
   <link rel="stylesheet" href="/css/bh-comparison.css?v=1.0.31-beta.98">
   <link rel="stylesheet" href="/css/theme-accessibility.css?v=1.0.31-beta.108">
-  <link rel="stylesheet" href="/css/dp360.css?v=1">
+  <link rel="stylesheet" href="/css/dp360.css?v=2">
 </head>
 <body>
 <section id="login-screen" class="login-screen">
@@ -298,6 +298,11 @@
     <button type="button" data-dp360-target="occurrences" data-dp360-history="true" class="dp360-module"><span class="dp360-module-icon">08</span><span><strong>Histórico de conferências</strong><small>Cobertura da leitura por competência</small></span><span class="dp360-module-go">Abrir</span></button>
   </div>
   <div class="dp360-hub-note"><strong>Segurança operacional</strong><span>Consulta autorizada e revisão humana. Dados parciais não autorizam cobranças ou descontos. Férias, contratos e automação ampliada permanecem em evolução.</span></div>
+</section>
+<section id="dp360-indicators" class="panel dp360-hub no-print master-only" hidden aria-labelledby="dp360-ind-title">
+ <div class="dp360-hub-head"><div><span class="eyebrow">Monitoramento gerencial</span><h3 id="dp360-ind-title">Indicadores estratégicos do DP</h3><p>Conferência por competência, filial e equipe. Dados importados e fontes disponíveis, sem decisões automáticas.</p></div><span class="dp360-beta-badge">Homologação</span></div>
+ <div class="dp360-ind-filters"><label>Empresa<select data-ind="company"></select></label><label>Filial<select data-ind="branch"></select></label><label>Competência<input type="month" data-ind="month"></label><label>Admitidos desde<input type="date" data-ind="cutoff"></label><button class="primary" type="button" data-ind="load">Atualizar indicadores</button></div>
+ <p data-ind="status" role="status" class="dp360-ind-note">Selecione empresa, filial e competência.</p><div data-ind="results"></div>
 </section>
       <div id="pending-shift-alert" class="pending-alert" hidden>
         <div>
@@ -3141,5 +3146,6 @@
   <script src="/js/workflow-assistant.js?v=1"></script>
   <script src="/js/roster-module.js?v=14"></script>
   <script src="/js/dp360-hub.js?v=1"></script>
+  <script src="/js/dp360-indicators.js?v=1"></script>
 </body>
 </html>
