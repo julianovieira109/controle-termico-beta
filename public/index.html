@@ -29,7 +29,7 @@
 </script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Controle Térmico</title>
+  <title>DP360</title>
   <link id="app-favicon" rel="icon" href="data:,">
   <meta id="theme-color-meta" name="theme-color" content="#154c79">
   <link rel="stylesheet" href="/css/base.css?v=1.0.31-beta.17">
@@ -45,14 +45,15 @@
   <link rel="stylesheet" href="/css/imports-center.css?v=1.0.31-beta.88">
   <link rel="stylesheet" href="/css/bh-comparison.css?v=1.0.31-beta.98">
   <link rel="stylesheet" href="/css/theme-accessibility.css?v=1.0.31-beta.108">
+  <link rel="stylesheet" href="/css/dp360.css?v=1">
 </head>
 <body>
 <section id="login-screen" class="login-screen">
   <div class="login-brand">
-    <div class="brand-mark" id="brand-mark"><span id="brand-mark-text">RT</span><img id="brand-logo-image" alt="Logo" hidden></div>
-    <span class="eyebrow" id="brand-subtitle">Sistema administrativo</span>
-    <h1 id="brand-title">Controle Térmico</h1>
-    <p id="brand-description" hidden></p>
+    <div class="brand-mark" id="brand-mark"><span id="brand-mark-text">DP</span><img id="brand-logo-image" alt="Logo" hidden></div>
+    <span class="eyebrow" id="brand-subtitle">Sistema Integrado de Gestão do Departamento Pessoal</span>
+    <h1 id="brand-title">DP360</h1>
+    <p id="brand-description" hidden></p><p class="dp360-login-slogan">Gestão, Controle e Inteligência.</p>
     <div class="login-brand-status" aria-hidden="true">
       <span><i></i>Acesso protegido</span>
       <span><i></i>Gestão integrada</span>
@@ -112,7 +113,7 @@
         <p id="login-feedback" class="feedback login-feedback"></p>
 
         <div class="login-card-footer">
-          <span>Controle Térmico</span>
+          <span id="login-footer-company">DP360</span>
           <span>Versão 1.0.23 Beta</span>
         </div>
       </form>
@@ -245,29 +246,32 @@
     <div id="mobile-menu-overlay" class="mobile-menu-overlay" hidden></div>
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-brand">
-      <div class="mini-mark" id="sidebar-logo"><span id="sidebar-logo-text">RT</span><img id="sidebar-logo-image" alt="Logo" hidden></div>
-      <div class="sidebar-brand-copy"><span id="sidebar-system-name">Controle Térmico</span><small>Gestão operacional</small></div>
+      <div class="mini-mark" id="sidebar-logo"><span id="sidebar-logo-text">DP</span><img id="sidebar-logo-image" alt="Logo" hidden></div>
+      <div class="sidebar-brand-copy"><span id="sidebar-system-name">DP360</span><small>Gestão integrada do DP</small></div>
     </div>
     <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Recolher menu" title="Recolher menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
     <nav class="sidebar-nav-main" aria-label="Menu principal">
-      <span class="sidebar-nav-heading">Menu principal</span>
-      <button type="button" id="workflow-assistant-open" class="sidebar-assistant-link" aria-haspopup="dialog">Assistente do sistema</button>
-      <button class="nav-btn active" data-view="dashboard" data-permission="dashboard.view" aria-current="page" title="Painel"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9h13v-9"/><path d="M9.5 19v-5h5v5"/></svg></span><span class="nav-label">Painel</span></button>
-      <button class="nav-btn admin-only" data-view="companies" title="Empresas e filiais"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V5h10v15"/><path d="M14 10h6v10"/><path d="M8 9h2M8 13h2M8 17h2M17 14h1M17 17h1"/></svg></span><span class="nav-label">Empresas</span></button>
-      <button class="nav-btn admin-only" data-view="users" title="Usuários"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4.5 19c.5-3.2 2.3-5 5.5-5 1.4 0 2.5.3 3.4 1"/><path d="M17.5 13.5v6M14.5 16.5h6"/></svg></span><span class="nav-label">Usuários</span></button>
-      <button class="nav-btn" data-view="employees" data-permission="employees.view" title="Colaboradores"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3.5 19c.5-3.3 2.3-5 5.5-5s5 1.7 5.5 5M14 15c.8-.7 1.8-1 3-1 2.3 0 3.6 1.3 4 3.7"/></svg></span><span class="nav-label">Colaboradores</span></button>
-      <button class="nav-btn" data-view="roster" data-permission="roster.view" title="Escala 5x2"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg></span><span class="nav-label">Escala 5x2</span></button>
-      <button class="nav-btn" data-view="imports" data-permission="imports.manage" title="Importações"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 16v5h16v-5"/></svg></span><span class="nav-label">Importações</span></button>
-      <button class="nav-btn" data-view="reports" data-permission="reports.view" title="Relatórios"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4M9 12h7M9 16h7"/></svg></span><span class="nav-label">Relatórios</span></button>
-      <button class="nav-btn" data-view="occurrences" data-special-permission="occurrences.view" title="Controle de ocorrências"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5M8 17h3"/><circle cx="17" cy="16.5" r="2.5"/></svg></span><span class="nav-label">Ocorrências</span></button>
-      <button class="nav-btn" data-view="justification-archive" data-special-permission="documents.view" title="Gestão de documentos e justificativas"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></span><span class="nav-label">Documentos</span></button>
-      <button class="nav-btn" data-view="settings" data-permission="settings.view" title="Configurações"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></span><span class="nav-label">Configurações</span></button>
-    </nav>
+<button type="button" id="workflow-assistant-open" class="sidebar-assistant-link" aria-haspopup="dialog">Assistente do sistema</button>
+<span class="sidebar-nav-heading dp360-nav-group">Visão estratégica</span>
+<button class="nav-btn active" data-view="dashboard" data-permission="dashboard.view" aria-current="page" title="Painel"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9h13v-9"/><path d="M9.5 19v-5h5v5"/></svg></span><span class="nav-label">Painel</span></button>
+<span class="sidebar-nav-heading dp360-nav-group">Pessoas e jornada</span>
+<button class="nav-btn" data-view="employees" data-permission="employees.view" title="Colaboradores"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3.5 19c.5-3.3 2.3-5 5.5-5s5 1.7 5.5 5M14 15c.8-.7 1.8-1 3-1 2.3 0 3.6 1.3 4 3.7"/></svg></span><span class="nav-label">Colaboradores</span></button>
+<button class="nav-btn" data-view="roster" data-permission="roster.view" title="Escala 5x2"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg></span><span class="nav-label">Escala 5x2</span></button>
+<button class="nav-btn" data-view="occurrences" data-special-permission="occurrences.view" title="Controle de ocorrências"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5M8 17h3"/><circle cx="17" cy="16.5" r="2.5"/></svg></span><span class="nav-label">Ocorrências</span></button>
+<button class="nav-btn" data-view="justification-archive" data-special-permission="documents.view" title="Gestão de documentos e justificativas"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg></span><span class="nav-label">Documentos</span></button>
+<span class="sidebar-nav-heading dp360-nav-group">Operações e relatórios</span>
+<button class="nav-btn" data-view="imports" data-permission="imports.manage" title="Importações"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 16v5h16v-5"/></svg></span><span class="nav-label">Importações</span></button>
+<button class="nav-btn" data-view="reports" data-permission="reports.view" title="Relatórios"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4M9 12h7M9 16h7"/></svg></span><span class="nav-label">Relatórios</span></button>
+<span class="sidebar-nav-heading dp360-nav-group">Administração</span>
+<button class="nav-btn admin-only" data-view="companies" title="Empresas e filiais"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20V5h10v15"/><path d="M14 10h6v10"/><path d="M8 9h2M8 13h2M8 17h2M17 14h1M17 17h1"/></svg></span><span class="nav-label">Empresas</span></button>
+<button class="nav-btn admin-only" data-view="users" title="Usuários"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="3"/><path d="M4.5 19c.5-3.2 2.3-5 5.5-5 1.4 0 2.5.3 3.4 1"/><path d="M17.5 13.5v6M14.5 16.5h6"/></svg></span><span class="nav-label">Usuários</span></button>
+<button class="nav-btn" data-view="settings" data-permission="settings.view" title="Configurações"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></span><span class="nav-label">Configurações</span></button>
+</nav>
     <nav class="sidebar-nav-support" aria-label="Ajuda">
       <span class="sidebar-nav-heading">Ajuda e suporte</span>
       <button class="nav-btn nav-btn-support" data-view="manual" title="Manual do Sistema"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5A3.5 3.5 0 0 1 7.5 2H11v17H7.5A3.5 3.5 0 0 0 4 22z"/><path d="M20 5.5A3.5 3.5 0 0 0 16.5 2H13v17h3.5A3.5 3.5 0 0 1 20 22z"/></svg></span><span class="nav-label">Manual do Sistema</span></button>
     </nav>
-    <div class="sidebar-version"><span>Controle Térmico</span><small>V1.0.57 Beta</small></div>
+    <div class="sidebar-version"><span>DP360</span><small>V1.0.57 Beta</small></div>
   </aside>
 
   <main class="main">
@@ -280,7 +284,21 @@
     </header>
 
     <section id="dashboard" class="view active">
-      <div class="hero"><span class="eyebrow">Bem-vindo</span><h3 id="welcome-title">Controle Térmico Online</h3><p>Ambiente Beta para testes e homologação.</p></div>
+      <div class="hero"><span class="eyebrow">Bem-vindo</span><h3 id="welcome-title">DP360</h3><p>Ambiente Beta para testes e homologação.</p></div>
+<section class="panel dp360-hub no-print" aria-labelledby="dp360-hub-title">
+  <div class="dp360-hub-head"><div><span class="eyebrow">DP360 · Gestão, Controle e Inteligência</span><h3 id="dp360-hub-title">Central estratégica do Departamento Pessoal</h3><p>Escolha a rotina que deseja acompanhar. Os módulos existentes e suas permissões foram preservados.</p></div><span class="dp360-beta-badge">Ambiente Beta</span></div>
+  <div class="dp360-hub-grid">
+    <button type="button" data-dp360-target="employees" class="dp360-module"><span class="dp360-module-icon">01</span><span><strong>Gestão de colaboradores</strong><small>Cadastro, admissões e vínculos</small></span><span class="dp360-module-go">Abrir</span></button>
+    <button type="button" data-dp360-target="occurrences" data-dp360-novice="true" class="dp360-module"><span class="dp360-module-icon">02</span><span><strong>Controle de novatos</strong><small>Conferência de ponto e acompanhamento</small></span><span class="dp360-module-go">Abrir</span></button>
+    <button type="button" data-dp360-target="occurrences" class="dp360-module"><span class="dp360-module-icon">03</span><span><strong>Gestão de ponto e BH</strong><small>Faltas, intervalos e ocorrências</small></span><span class="dp360-module-go">Abrir</span></button>
+    <button type="button" data-dp360-target="justification-archive" class="dp360-module"><span class="dp360-module-icon">04</span><span><strong>Justificativas e documentos</strong><small>Arquivo e acompanhamento</small></span><span class="dp360-module-go">Abrir</span></button>
+    <button type="button" data-dp360-target="roster" class="dp360-module"><span class="dp360-module-icon">05</span><span><strong>Escalas 5×2</strong><small>Jornadas, turnos e planejamento</small></span><span class="dp360-module-go">Abrir</span></button>
+    <button type="button" data-dp360-target="reports" class="dp360-module"><span class="dp360-module-icon">06</span><span><strong>Repouso térmico e refeição</strong><small>Fichas, conferência e impressão</small></span><span class="dp360-module-go">Abrir</span></button>
+    <button type="button" data-dp360-target="imports" class="dp360-module"><span class="dp360-module-icon">07</span><span><strong>Integrações e importações</strong><small>Fontes de dados e monitor Senior</small></span><span class="dp360-module-go">Abrir</span></button>
+    <button type="button" data-dp360-target="occurrences" data-dp360-history="true" class="dp360-module"><span class="dp360-module-icon">08</span><span><strong>Histórico de conferências</strong><small>Cobertura da leitura por competência</small></span><span class="dp360-module-go">Abrir</span></button>
+  </div>
+  <div class="dp360-hub-note"><strong>Segurança operacional</strong><span>Consulta autorizada e revisão humana. Dados parciais não autorizam cobranças ou descontos. Férias, contratos e automação ampliada permanecem em evolução.</span></div>
+</section>
       <div id="pending-shift-alert" class="pending-alert" hidden>
         <div>
           <span class="pending-icon">!</span>
@@ -3070,6 +3088,7 @@
   (function(){
     var v=window.__controleTermicoVisualCache;
     if(!v)return;
+    if(!v.systemName||/^Controle Térmico(?: Online)?$/i.test(String(v.systemName).trim()))v={...v,systemName:"DP360",shortName:"DP",systemSubtitle:"Sistema Integrado de Gestão do Departamento Pessoal",footerText:"DP360"};
     function image(imgId,textId,data,fallback){
       var img=document.getElementById(imgId),text=document.getElementById(textId);
       if(data&&img){img.src=data;img.hidden=false;if(text)text.hidden=true;}
@@ -3093,7 +3112,7 @@
   })();
   </script>
   <dialog id="workflow-assistant" class="wf-dialog no-print" aria-labelledby="wf-title">
-    <header class="wf-head"><div><h2 id="wf-title">Assistente do sistema</h2><p>Comandos do Controle Térmico · sem IA externa</p></div><div><button type="button" id="wf-desktop" title="Baixar atalho para a Área de Trabalho">Atalho Windows</button> <button type="button" id="wf-reset" title="Iniciar outro pedido">Novo pedido</button> <button type="button" id="wf-close" aria-label="Fechar assistente">✕</button></div></header>
+    <header class="wf-head"><div><h2 id="wf-title">Assistente do sistema</h2><p>Comandos do DP360 · sem IA externa</p></div><div><button type="button" id="wf-desktop" title="Baixar atalho para a Área de Trabalho">Atalho Windows</button> <button type="button" id="wf-reset" title="Iniciar outro pedido">Novo pedido</button> <button type="button" id="wf-close" aria-label="Fechar assistente">✕</button></div></header>
     <div id="wf-log" class="wf-log" role="log" aria-live="polite" aria-label="Conversa com o assistente"></div>
     <p id="wf-loading" class="wf-loading" role="status" hidden>Consultando o sistema…</p>
     <div id="wf-actions" class="wf-actions" aria-label="Sugestões e opções do pedido"></div>
@@ -3111,7 +3130,7 @@
   <script src="/js/rest-audit.js?v=1.0.31-beta.111"></script>
   <script src="/js/calendar-reports.js?v=1.0.31-beta.113"></script>
   <script src="/js/employee-history-admin.js?v=1.0.31-beta.17"></script>
-  <script src="/js/settings-system.js?v=1.0.31-beta.103"></script>
+  <script src="/js/settings-system.js?v=dp360.1"></script>
   <script src="/js/bh-comparison.js?v=1.0.31-beta.99"></script>
   <script src="/js/imports-center.js?v=1.0.49-beta.116"></script>\n  <script src="/js/senior-sync.js?v=1.0.49-beta.116"></script>
   <script src="/js/occurrences-print-template.js?v=1.0.31-beta.36"></script>
@@ -3121,5 +3140,6 @@
   <script src="/js/system-command-parser.js?v=1"></script>
   <script src="/js/workflow-assistant.js?v=1"></script>
   <script src="/js/roster-module.js?v=14"></script>
+  <script src="/js/dp360-hub.js?v=1"></script>
 </body>
 </html>

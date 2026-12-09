@@ -24,6 +24,12 @@ function setImageElement(imgId,textId,data,fallbackText){
 
 function applyVisualSettings(raw={}){
   visualSettings={...defaultVisualSettings,...raw};
+  // DP360 é a nova identidade padrão do Beta; identidades personalizadas e logos permanecem intactos.
+  if(!visualSettings.systemName||/^Controle Térmico(?: Online)?$/i.test(String(visualSettings.systemName).trim())){
+    visualSettings.systemName="DP360";visualSettings.shortName="DP";
+    visualSettings.systemSubtitle="Sistema Integrado de Gestão do Departamento Pessoal";
+    if(!visualSettings.footerText||/^Controle Térmico(?: Online)?$/i.test(String(visualSettings.footerText).trim()))visualSettings.footerText="DP360";
+  }
 
   persistVisualCache(visualSettings);
 
