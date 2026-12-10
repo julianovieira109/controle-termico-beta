@@ -838,6 +838,33 @@ CREATE TABLE IF NOT EXISTS dp_daily_review_history (
 );
 CREATE INDEX IF NOT EXISTS idx_dp_review_history_unit ON dp_daily_review_history(company_id,branch_id,competence,created_at DESC);
 
+
+-- DP360: configuração de assinatura por usuário e trilha de rascunhos por unidade.
+CREATE TABLE IF NOT EXISTS dp_email_signature (
+ user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ signature VARCHAR(600) NOT NULL DEFAULT '',
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS dp_email_history (
+ id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+ company_id UUID NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+ branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE RESTRICT,
+ competence VARCHAR(7) NOT NULL,
+ kind VARCHAR(20) NOT NULL CHECK(kind IN ('faltas','novatos','pendencias','gerencial')),
+ team VARCHAR(200) NOT NULL,
+ subject VARCHAR(200) NOT NULL,
+ intro VARCHAR(2000) NOT NULL DEFAULT '',
+ closing VARCHAR(2000) NOT NULL DEFAULT '',
+ cutoff DATE,
+ candidate_keys JSONB NOT NULL DEFAULT '[]'::jsonb,
+ parent_id UUID REFERENCES dp_email_history(id) ON DELETE RESTRICT,
+ created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ sent_at TIMESTAMPTZ,
+ sent_by UUID REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dp_email_history_unit ON dp_email_history(company_id,branch_id,competence,created_at DESC);
+
 `;
 
 (async()=>{
