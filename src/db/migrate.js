@@ -853,6 +853,9 @@ CREATE TABLE IF NOT EXISTS dp_email_history (
  kind VARCHAR(20) NOT NULL CHECK(kind IN ('faltas','novatos','pendencias','gerencial')),
  team VARCHAR(200) NOT NULL,
  subject VARCHAR(200) NOT NULL,
+ recipient VARCHAR(500) NOT NULL DEFAULT '',
+ signature VARCHAR(600) NOT NULL DEFAULT '',
+ record_token UUID UNIQUE,
  intro VARCHAR(2000) NOT NULL DEFAULT '',
  closing VARCHAR(2000) NOT NULL DEFAULT '',
  cutoff DATE,
@@ -863,6 +866,10 @@ CREATE TABLE IF NOT EXISTS dp_email_history (
  sent_at TIMESTAMPTZ,
  sent_by UUID REFERENCES users(id) ON DELETE SET NULL
 );
+ALTER TABLE dp_email_history ADD COLUMN IF NOT EXISTS recipient VARCHAR(500) NOT NULL DEFAULT '';
+ALTER TABLE dp_email_history ADD COLUMN IF NOT EXISTS signature VARCHAR(600) NOT NULL DEFAULT '';
+ALTER TABLE dp_email_history ADD COLUMN IF NOT EXISTS record_token UUID;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_dp_email_history_token ON dp_email_history(record_token);
 CREATE INDEX IF NOT EXISTS idx_dp_email_history_unit ON dp_email_history(company_id,branch_id,competence,created_at DESC);
 
 `;
