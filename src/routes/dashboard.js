@@ -704,4 +704,42 @@ router.post("/occurrences/daily-review/history",requireOccurrencesAccess,async(r
  }catch(e){next(e);}
 });
 
+
+function emailMaster(req,res){if(req.user?.role!=="ADMIN"||req.user?.isMasterAdmin!==true){res.status(403).json({error:"Central de e-mails restrita ao Administrador Master."});return false;}return true;}
+const emailUUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const emailDate=v=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+router.get("/occurrences/email-signature",requireOccurrencesAccess,async(req,res,next)=>{
+ try{if(!emailMaster(req,res))return;const {rows}=await pool.query("SELECT signature FROM dp_email_signature WHERE user_id=$1::uuid",[req.user.sub]);res.set("Cache-Control","no-store");res.json({signature:rows[0]?.signature||""});}catch(e){next(e);}
+});
+router.put("/occurrences/email-signature",requireOccurrencesAccess,async(req,res,next)=>{
+ try{if(!emailMaster(req,res))return;const signature=req.body?.signature;if(typeof signature!=="string"||signature.length>600)return res.status(400).json({error:"Assinatura inválida."});
+ await pool.query("INSERT INTO dp_email_signature(user_id,signature) VALUES($1::uuid,$2) ON CONFLICT(user_id) DO UPDATE SET signature=EXCLUDED.signature,updated_at=NOW()",[req.user.sub,signature.trim()]);
+ res.set("Cache-Control","no-store");res.json({signature:signature.trim()});}catch(e){next(e);}
+});
+router.get("/occurrences/email-history",requireOccurrencesAccess,async(req,res,next)=>{
+ try{const u=await dailyHistoryScope(req,res);if(!u)return;const {rows}=await pool.query(`SELECT id,kind,team,subject,recipient,signature,intro,closing,cutoff::text,candidate_keys,parent_id,created_at,sent_at FROM dp_email_history WHERE company_id=$1::uuid AND branch_id=$2::uuid AND competence=$3 AND sent_at IS NOT NULL ORDER BY sent_at DESC LIMIT 100`,[u.companyId,u.branchId,u.month]);res.set("Cache-Control","no-store");res.json({history:rows});}catch(e){next(e);}
+});
+router.post("/occurrences/email-history",requireOccurrencesAccess,async(req,res,next)=>{
+ try{const u=await dailyHistoryScope(req,res);if(!u)return;
+ const b=req.body||{};if(b.confirmed!==true)return res.status(400).json({error:"Confirme o envio manual já realizado."});
+ const kind=b.kind,team=b.team,subject=b.subject,intro=b.intro||"",closing=b.closing||"",cutoff=b.cutoff||null,keys=b.keys,parent=b.parentId||null,recipient=b.recipient||"",signature=b.signature||"",recordToken=b.recordToken;
+ if(!["faltas","novatos","pendencias","gerencial"].includes(kind)||typeof team!=="string"||!team.trim()||team.length>200||typeof subject!=="string"||!subject.trim()||subject.length>200||typeof intro!=="string"||intro.length>2000||typeof closing!=="string"||closing.length>2000||typeof recipient!=="string"||recipient.length>500||typeof signature!=="string"||signature.length>600||!emailUUID.test(String(recordToken||""))||!Array.isArray(keys)||keys.length>3000||(cutoff&&!emailDate(cutoff))||(parent&&!emailUUID.test(parent)))return res.status(400).json({error:"Metadados do rascunho inválidos."});
+ if(kind==="gerencial"?(keys.length!==0||team!=="Gerência"):(!keys.length||team==="Sem coordenador"||(kind==="novatos"&&!cutoff)))return res.status(400).json({error:"Selecione registros de uma equipe válida."});
+ const parsed=keys.map(k=>typeof k==="string"?k.split("|"):[]);
+ if(new Set(keys).size!==keys.length||parsed.some(v=>v.length!==2||!emailUUID.test(v[0])||!emailDate(v[1])||v[1]<u.start||v[1]>u.end||v[1]>=u.today))return res.status(400).json({error:"Referências de ocorrências inválidas."});
+ if(parent){const prev=await pool.query("SELECT id FROM dp_email_history WHERE id=$1::uuid AND company_id=$2::uuid AND branch_id=$3::uuid AND competence=$4 AND kind=$5 AND team=$6 AND sent_at IS NOT NULL",[parent,u.companyId,u.branchId,u.month,kind,team]);if(!prev.rows.length)return res.status(400).json({error:"Rascunho anterior não pertence ao mesmo recorte."});}
+ if(parsed.length){
+ const [catalog,settings,points]=await Promise.all([
+ pool.query("SELECT id,full_name,shift_id,admission_date::text admission FROM employees WHERE company_id=$1::uuid AND branch_id=$2::uuid AND UPPER(TRIM(status))='ATIVO'",[u.companyId,u.branchId]),
+ pool.query("SELECT setting_value FROM system_settings WHERE company_id=$1 AND branch_id=$2 AND setting_key='occurrences-management' ORDER BY updated_at DESC,id DESC LIMIT 1",[u.companyId,u.branchId]),
+ pool.query(`SELECT DISTINCT p.employee_id::text||'|'||p.work_date::text AS point_key FROM employee_point_days p JOIN unnest($3::uuid[],$4::date[]) AS x(employee_id,work_date) ON p.employee_id=x.employee_id AND p.work_date=x.work_date WHERE p.company_id=$1::uuid AND p.branch_id=$2::uuid`,[u.companyId,u.branchId,parsed.map(x=>x[0]),parsed.map(x=>x[1])])]);
+ const cfg=settings.rows[0]?.setting_value||{},valid=new Set(points.rows.map(x=>x.point_key)),employees=new Map(catalog.rows.map(e=>[e.id,e]));
+ if(parsed.some(([id,day])=>{const e=employees.get(id);if(!e||!valid.has(id+"|"+day))return true;const coord=OccurrencesManagement.resolveCoordinator(cfg,cfg.employeeCoordinators?.[e.id],catalog.rows)||OccurrencesManagement.resolveCoordinator(cfg,cfg.shiftCoordinators?.[e.shift_id],catalog.rows);return coord?.name!==team||(kind==="novatos"&&(!e.admission||e.admission<cutoff||e.admission>u.today));}))return res.status(400).json({error:"Uma referência não pertence mais ao recorte. Atualize e confira novamente."});
+ }
+ const {rows}=await pool.query(`INSERT INTO dp_email_history(company_id,branch_id,competence,kind,team,subject,intro,closing,cutoff,candidate_keys,parent_id,created_by,sent_at,sent_by,recipient,signature,record_token) VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9::date,$10::jsonb,$11::uuid,$12::uuid,NOW(),$12::uuid,$13,$14,$15::uuid) ON CONFLICT(record_token) DO NOTHING RETURNING id,created_at,sent_at`,[u.companyId,u.branchId,u.month,kind,team,subject,intro,closing,cutoff,JSON.stringify(keys),parent,req.user.sub,recipient.trim(),signature,recordToken]);
+ if(!rows.length)return res.status(409).json({error:"Este envio já foi registrado; consulte o histórico."});
+ await audit(req,"DP_EMAIL_MANUAL_SEND_RECORDED","dp_email_history",rows[0].id,{companyId:u.companyId,branchId:u.branchId,competence:u.month,kind,count:keys.length});res.set("Cache-Control","no-store");res.status(201).json(rows[0]);
+ }catch(e){next(e);}
+});
+
 module.exports=router;
