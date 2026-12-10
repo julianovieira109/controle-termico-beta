@@ -45,7 +45,7 @@
   <link rel="stylesheet" href="/css/imports-center.css?v=1.0.31-beta.88">
   <link rel="stylesheet" href="/css/bh-comparison.css?v=1.0.31-beta.98">
   <link rel="stylesheet" href="/css/theme-accessibility.css?v=1.0.31-beta.108">
-  <link rel="stylesheet" href="/css/dp360.css?v=2">
+  <link rel="stylesheet" href="/css/dp360.css?v=3">
 </head>
 <body>
 <section id="login-screen" class="login-screen">
@@ -303,6 +303,17 @@
  <div class="dp360-hub-head"><div><span class="eyebrow">Monitoramento gerencial</span><h3 id="dp360-ind-title">Indicadores estratégicos do DP</h3><p>Conferência por competência, filial e equipe. Dados importados e fontes disponíveis, sem decisões automáticas.</p></div><span class="dp360-beta-badge">Homologação</span></div>
  <div class="dp360-ind-filters"><label>Empresa<select data-ind="company"></select></label><label>Filial<select data-ind="branch"></select></label><label>Competência<input type="month" data-ind="month"></label><label>Admitidos desde<input type="date" data-ind="cutoff"></label><button class="primary" type="button" data-ind="load">Atualizar indicadores</button></div>
  <p data-ind="status" role="status" class="dp360-ind-note">Selecione empresa, filial e competência.</p><div data-ind="results"></div>
+</section>
+<section id="dp360-email-center" class="panel dp360-hub no-print master-only" hidden aria-labelledby="dp360-email-title">
+ <div class="dp360-hub-head"><div><span class="eyebrow">Comunicação gerencial</span><h3 id="dp360-email-title">Central de E-mails Gerenciais</h3><p>Prepare rascunhos profissionais em Verdana, por coordenador, somente após conferir os registros. Nenhum envio automático.</p></div><span class="dp360-beta-badge">Beta · revisão obrigatória</span></div>
+ <div class="dp360-ind-filters"><label>Empresa<select data-email="company"></select></label><label>Filial<select data-email="branch"></select></label><label>Competência<input type="month" data-email="month"></label><button type="button" class="primary" data-email="load">Consultar candidatos</button></div>
+ <div class="dp360-ind-filters" style="margin-top:12px"><label>Coordenador<select data-email="team"><option value="">Selecione</option></select></label><label>Modelo<select data-email="kind"><option value="faltas">Faltas e justificativas</option><option value="novatos">Controle de novatos</option><option value="pendencias">Pendências gerais</option></select></label><label>Admitidos desde (novatos)<input type="date" data-email="cutoff"></label><button type="button" class="secondary" data-email="clear">Limpar</button></div>
+ <p class="dp360-ind-note" role="status" data-email="status">Selecione empresa, filial e competência.</p>
+ <p class="hint">A leitura é parcial. Valide a matrícula, data, cartão, situação de tratamento e as duas planilhas para faltas. Registros ambíguos, duplicados, já tratados ou com justificativas localizadas não entram na cobrança.</p>
+ <div data-email="rows"></div>
+ <details class="dp360-email-editor" open><summary><strong>Editar modelo e visualizar rascunho</strong></summary><div class="form-grid" style="margin-top:12px"><label class="full">Assunto (opcional)<input data-email="subject" maxlength="200" placeholder="Assunto padrão será preenchido ao gerar"></label><label>Abertura (opcional)<textarea data-email="intro" rows="3" maxlength="2000" placeholder="Solicitamos a conferência e o retorno..."></textarea></label><label>Encerramento (opcional)<textarea data-email="closing" rows="3" maxlength="2000" placeholder="Atenciosamente, Departamento Pessoal"></textarea></label></div>
+ <div class="dp360-email-actions"><button class="primary" type="button" data-email="generate">Gerar rascunho revisado</button><button class="secondary" type="button" data-email="copy" disabled>Copiar formatado</button><button class="secondary" type="button" data-email="copyplain" disabled>Copiar texto e assunto</button><button class="secondary" type="button" data-email="download" disabled>Baixar HTML</button><button class="secondary" type="button" data-email="print" disabled>Imprimir / salvar PDF</button></div><div data-email="preview" class="dp360-email-preview"></div>
+ </details><div class="dp360-hub-note"><strong>Confidencialidade</strong><span>O rascunho é temporário e não é enviado pelo sistema. Confira o destinatário antes de colar no Gmail. Não inclua informações médicas ou dados desnecessários.</span></div>
 </section>
       <div id="pending-shift-alert" class="pending-alert" hidden>
         <div>
@@ -3147,5 +3158,6 @@
   <script src="/js/roster-module.js?v=14"></script>
   <script src="/js/dp360-hub.js?v=1"></script>
   <script src="/js/dp360-indicators.js?v=1"></script>
+  <script src="/js/dp360-email-center.js?v=1"></script>
 </body>
 </html>
