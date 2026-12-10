@@ -33,3 +33,12 @@
 .dp360-metric strong{font-size:clamp(20px,2.4vw,28px);margin:8px 0;color:var(--p,#154c79);line-height:1.18;overflow-wrap:anywhere}
 .dp360-metric small{font-size:12px;line-height:1.45;opacity:.78}
 #dp360-indicators h4{margin:20px 0 10px}
+
+.dp360-email-editor{margin-top:16px;padding:12px 0;border-top:1px solid color-mix(in srgb,var(--p,#154c79) 20%,transparent)}
+.dp360-email-editor summary{cursor:pointer}
+.dp360-email-actions{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:14px 0}
+.dp360-email-preview:not(:empty){padding:16px;margin-top:10px;background:#fff;color:#24384d;border:1px solid #d6e2ea;border-radius:10px;overflow:auto}
+.dp360-email-preview h4{font-family:Verdana,Arial,sans-serif;color:#123558;margin-bottom:12px}
+.dp360-check{display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.4;margin:5px 0;white-space:normal}
+.dp360-check input{flex:0 0 auto;margin-top:2px;width:16px;height:16px}
+#dp360-email-center .occurrences-table td{vertical-align:top}
