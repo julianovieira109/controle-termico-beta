@@ -456,8 +456,9 @@ ALTER TABLE users
 DO $$
 BEGIN
   IF NOT EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema='public' AND table_name='shifts' AND column_name='weekly_days_off'
+    SELECT 1 FROM pg_catalog.pg_attribute
+    WHERE attrelid=to_regclass('shifts')
+      AND attname='weekly_days_off' AND NOT attisdropped
   ) THEN
     ALTER TABLE shifts
       ADD COLUMN weekly_days_off SMALLINT[] NOT NULL DEFAULT ARRAY[0]::SMALLINT[];
@@ -488,10 +489,9 @@ DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1
-    FROM information_schema.columns
-    WHERE table_schema='public'
-      AND table_name='job_roles'
-      AND column_name='report_policy'
+    FROM pg_catalog.pg_attribute
+    WHERE attrelid=to_regclass('job_roles')
+      AND attname='report_policy' AND NOT attisdropped
   ) THEN
     ALTER TABLE job_roles
       ADD COLUMN report_policy VARCHAR(20) NOT NULL DEFAULT 'PENDING';
@@ -575,8 +575,9 @@ ALTER TABLE employees
 DO $$
 BEGIN
   IF NOT EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_schema='public' AND table_name='employees' AND column_name='use_shift_days_off'
+    SELECT 1 FROM pg_catalog.pg_attribute
+    WHERE attrelid=to_regclass('employees')
+      AND attname='use_shift_days_off' AND NOT attisdropped
   ) THEN
     ALTER TABLE employees
       ADD COLUMN use_shift_days_off BOOLEAN NOT NULL DEFAULT TRUE;
