@@ -1573,6 +1573,7 @@
             <div class="manual-body">
               <div class="manual-flow import-flow" aria-label="Etapas da importação"><span>1. PDF</span><i>→</i><span>2. Conferir</span><i>→</i><span>3. Checklist</span><i>→</i><span>4. Confirmar</span></div>
               <h4>Central de Importações</h4><p>O menu <strong>Importações</strong> reúne as abas <strong>Cartão de Ponto</strong>, <strong>Colaboradores</strong> (admitidos, demitidos e relação completa), <strong>Turnos</strong> e <strong>Banco de Horas</strong>. O acesso depende da permissão de importação. A seleção e a prévia são mantidas ao trocar de aba; atualizar a página exige selecionar o arquivo novamente.</p>
+              <h4>Senior Direto: conferir a competência</h4><p>Com permissão de importação, atualize o Conector Senior no Edge para a versão 1.1.5 ou superior. Abra a ficha de um colaborador na Senior, escolha a competência e mantenha a sessão aberta. No DP360, abra <strong>Importações → Senior Direto</strong>, escolha empresa e filial e clique em <strong>Ler Senior e conferir</strong>. Confira as datas da prévia antes de confirmar. Se o conector não conseguir confirmar o cálculo, abra a ficha novamente, selecione a competência e repita a leitura. Para conferir dados já importados, gere uma nova prévia da competência correta e compare com o histórico antes de gravar.</p>
               <h4>Cartão de Ponto: ler, conferir e confirmar</h4><ol><li>Abra <strong>Importações → Cartão de Ponto</strong> e selecione empresa, filial e PDF original da Senior, com texto selecionável (até <strong>32 MB</strong>).</li><li>Clique em <strong>Ler e conferir</strong>. A leitura segue as datas do arquivo, inclusive vários períodos, intervalos parciais e páginas de continuação. Não exige mês completo nem fechamento de 19 a 18. Confira os intervalos apresentados; os cortes semanal, mensal e anual são aplicados somente na extração dos relatórios gerenciais.</li><li>Verifique a conciliação dos dias com o fechamento da Senior, as matrículas, os nomes e os avisos. Localizar todos os colaboradores não garante que os totais estejam corretos.</li><li>Confirme somente quando a leitura estiver liberada. Dias para revisão e indicadores são distintos de divergências que bloqueiam a gravação.</li></ol>
               <p><strong>Reimportação:</strong> o novo cartão substitui os pontos dos colaboradores e períodos enviados, sem duplicar os dias. Intervalos não enviados permanecem preservados. Cartões sobrepostos para a mesma matrícula e data no mesmo arquivo são bloqueados para evitar escolher valores arbitrariamente.</p>
               <p><strong>Arquivos grandes:</strong> aguarde a leitura. Se a resposta for interrompida ou não puder ser interpretada, confira o histórico antes de repetir uma confirmação. PDFs sem texto reconhecível precisam ser exportados novamente da Senior. Se os totais do rodapé estiverem truncados ou diferentes da soma dos dias, confira o relatório de origem; o sistema não completa valores para forçar a conciliação.</p>
@@ -3135,7 +3136,7 @@
     <form id="wf-form" class="wf-form"><label for="wf-input">Seu pedido ou resposta</label><div class="wf-entry"><input id="wf-input" maxlength="1000" autocomplete="off" placeholder="Ex.: BH do João ou cadastrar colaborador" required><button id="wf-send" type="submit">Enviar</button></div><small>Escreva “ajuda” para ver sugestões ou “cancelar” para encerrar o pedido. Nenhuma alteração é gravada sem confirmação.</small></form>
   </dialog>
   <script src="/js/core.js?v=1.0.31-beta.122"></script>
-  <script src="/js/help-manual.js?v=1.0.57-beta.149"></script>
+  <script src="/js/help-manual.js?v=senior-1.1.5"></script>
   <script src="/js/admin-access.js?v=1.0.31-beta.30"></script>
   <script src="/js/competence-compare.js?v=1.0.31-beta.88"></script>
   <script src="/js/employees-imports.js?v=1.0.31-beta.105"></script>
@@ -3148,7 +3149,7 @@
   <script src="/js/employee-history-admin.js?v=1.0.31-beta.17"></script>
   <script src="/js/settings-system.js?v=dp360.1"></script>
   <script src="/js/bh-comparison.js?v=1.0.31-beta.99"></script>
-  <script src="/js/imports-center.js?v=1.0.49-beta.116"></script>\n  <script src="/js/senior-sync.js?v=1.0.49-beta.116"></script>
+  <script src="/js/imports-center.js?v=1.0.49-beta.116"></script>\n  <script src="/js/senior-sync.js?v=senior-1.1.5"></script>
   <script src="/js/occurrences-print-template.js?v=1.0.31-beta.36"></script>
   <script src="/js/occurrences-control.js?v=1.0.31-beta.104"></script>
   <script src="/js/daily-dp-beta.js?v=1"></script>
