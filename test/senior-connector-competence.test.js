@@ -24,7 +24,9 @@ async function bootstrap(resources){
     localStorage:{length:0},
     document:{
       body:{innerText:"19/10 a 18/11"},
-      querySelectorAll:()=>[{innerText:"NOV 2026",getClientRects:()=>[{}]}]
+      querySelectorAll:selector=>selector.includes("[role=button]")
+        ? [{innerText:"NOV\u00a02026",getClientRects:()=>[{}]}]
+        : []
     },
     performance:{getEntriesByType:()=>resources.map(name=>({name}))},
     fetch:async url=>{

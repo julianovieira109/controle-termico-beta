@@ -239,7 +239,7 @@ async function seniorBootstrapInPage(){
   }
   const months=["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];
   const competencePattern=new RegExp("^("+months.join("|")+") (\\d{4})$","i");
-  const visibleCompetences=[...document.querySelectorAll("button")]
+  const visibleCompetences=[...document.querySelectorAll("button, [role=button]")]
     .filter(button=>button.getClientRects().length)
     .map(button=>clean(button.innerText).match(competencePattern))
     .filter(Boolean);
