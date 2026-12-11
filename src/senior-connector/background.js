@@ -237,39 +237,52 @@ async function seniorBootstrapInPage(){
     }
     return null;
   }
-  function brToIso(value){
-    const match=String(value||"").match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-    return match?match[3]+"-"+match[2]+"-"+match[1]:null;
+  const months=["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];
+  const competencePattern=new RegExp("^("+months.join("|")+") (\\d{4})$","i");
+  const visibleCompetences=[...document.querySelectorAll("button")]
+    .filter(button=>button.getClientRects().length)
+    .map(button=>clean(button.innerText).match(competencePattern))
+    .filter(Boolean);
+  const selectedCompetences=new Set(visibleCompetences.map(([,month,year])=>
+    year+"-"+String(months.indexOf(month.toUpperCase())+1).padStart(2,"0")
+  ));
+  if(selectedCompetences.size!==1){
+    throw new Error("Não foi possível confirmar a competência selecionada na Senior. Abra Acertos da minha equipe ou a ficha de um colaborador.");
   }
-
-  const resources=performance.getEntriesByType("resource").map(entry=>entry.name).filter(Boolean);
-  const reversed=[...resources].reverse();
-  let calculationCode=null,periodStart=null,periodEnd=null,seniorCompanyNumber=null;
-
-  for(const url of reversed){
-    try{
-      const parsed=new URL(url);
-      calculationCode=calculationCode||parsed.searchParams.get("codigoCalculo");
-      periodStart=periodStart||parsed.searchParams.get("dataInicial");
-      periodEnd=periodEnd||parsed.searchParams.get("dataFinal");
-      const companyMatch=parsed.pathname.match(/\/empresas\/(\d+)\/acerto-ponto-gestor\/pendencias-colaboradores/);
-      if(companyMatch&&!seniorCompanyNumber)seniorCompanyNumber=companyMatch[1];
-    }catch{}
-    if(calculationCode&&periodStart&&periodEnd&&seniorCompanyNumber)break;
-  }
-
-  if(!periodStart||!periodEnd){
-    const text=document.body?.innerText||"";
-    const match=text.match(/(\d{2}\/\d{2}\/\d{4})\s+a\s+(\d{2}\/\d{2}\/\d{4})/);
-    if(match){
-      periodStart=periodStart||brToIso(match[1]);
-      periodEnd=periodEnd||brToIso(match[2]);
+  const [competence]=selectedCompetences;
+  const visiblePeriod=(document.body?.innerText||"").match(/(\d{2})\/(\d{2})(?:\/\d{4})?\s+a\s+(\d{2})\/(\d{2})(?:\/\d{4})?/i);
+  const resources=performance.getEntriesByType("resource");
+  const calculations=new Map();
+  const datePattern=/^\d{4}-\d{2}-\d{2}$/;
+  for(const {name} of resources){
+    let parsed;
+    try{parsed=new URL(name);}catch{continue;}
+    if(parsed.origin!==location.origin||!parsed.pathname.startsWith("/gestaoponto-backend/api/"))continue;
+    const calculationCode=parsed.searchParams.get("codigoCalculo");
+    const periodStart=parsed.searchParams.get("dataInicial");
+    const periodEnd=parsed.searchParams.get("dataFinal");
+    if(!/^\d+$/.test(calculationCode||"")||!datePattern.test(periodStart||"")||!datePattern.test(periodEnd||""))continue;
+    if(periodStart>periodEnd||periodEnd.slice(0,7)!==competence)continue;
+    if(visiblePeriod){
+      const [,startDay,startMonth,endDay,endMonth]=visiblePeriod;
+      if(periodStart.slice(5)!==startMonth+"-"+startDay||periodEnd.slice(5)!==endMonth+"-"+endDay)continue;
     }
+    calculations.set(JSON.stringify([calculationCode,periodStart,periodEnd]),{calculationCode,periodStart,periodEnd});
   }
-  if(!calculationCode){
-    const text=document.body?.innerText||"";
-    const match=text.match(/(?:C[óo]digo\s+de\s+c[áa]lculo|c[áa]lculo)\s*[:#-]?\s*(\d{1,8})/i);
-    if(match)calculationCode=match[1];
+  if(calculations.size!==1){
+    throw new Error("Não foi possível confirmar um cálculo para a competência "+competence+" na Senior. Abra a ficha de um colaborador, selecione essa competência e tente novamente.");
+  }
+  const [{calculationCode,periodStart,periodEnd}]=calculations.values();
+  let seniorCompanyNumber=null;
+  for(const {name} of [...resources].reverse()){
+    let parsed;
+    try{parsed=new URL(name);}catch{continue;}
+    if(parsed.origin!==location.origin||parsed.searchParams.get("codigoCalculo")!==calculationCode)continue;
+    const companyMatch=parsed.pathname.match(/^\/gestaoponto-backend\/api\/empresas\/(\d+)\/acerto-ponto-gestor\/pendencias-colaboradores$/);
+    if(companyMatch){
+      seniorCompanyNumber=companyMatch[1];
+      break;
+    }
   }
 
   const assertion=findAssertion();
@@ -286,8 +299,6 @@ async function seniorBootstrapInPage(){
   }
 
   if(!seniorCompanyNumber)seniorCompanyNumber="1";
-  if(!calculationCode)throw new Error("Não foi possível identificar a competência da Senior.");
-  if(!periodStart||!periodEnd)throw new Error("Não foi possível identificar o período de apuração.");
 
   const list=[];
   for(let start=0;start<1000;start+=50){
