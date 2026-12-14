@@ -1474,7 +1474,7 @@
       <div class="manual-hero">
         <div>
           <span class="eyebrow">Central de ajuda</span>
-          <h2>Manual do Sistema</h2>
+          <h2>Manual do Sistema</h2><p>Em Ocorrências → Assinaturas, como Administrador Master, selecione empresa e filial e clique em Consultar planilha. Escolha Ponto ou Férias e a lista desejada. A consulta inclui todos os períodos e usa filtro próprio. Para atualizar, consulte novamente. Se a conexão estiver indisponível, copie A:I com cabeçalho da aba indicada e use Prévia local. A prévia não grava nem altera importações. Uma lista vazia não confirma quitação. Nenhuma mensagem é enviada.</p>
           <p>Orientações ilustradas para utilizar o Controle Térmico com segurança, da entrada no sistema à emissão das fichas.</p>
         </div>
         <div class="manual-hero-mark" aria-hidden="true">?</div>
@@ -1876,6 +1876,18 @@
         <button type="button" class="secondary occ-print-report" id="occurrences-print"><span aria-hidden="true">▣</span><span>Imprimir relatório</span></button>
       </div>
 
+      <details class="panel master-only no-print" id="signature-panel">
+ <summary style="cursor:pointer"><strong>Assinaturas · Ponto e férias</strong></summary>
+ <p>Todos os períodos da filial selecionada. Somente leitura.</p>
+ <div class="dp360-ind-filters">
+ <label>Documento<select id="sig-kind"><option>Ponto</option><option>Férias</option></select></label>
+ <label>Lista<select id="sig-view"><option value="0">Pendências · Assinaturas</option><option value="1">Cobranças DP</option><option value="2">Histórico de assinaturas</option></select></label>
+ <label>Filtrar registros<input type="search" id="sig-filter" placeholder="Equipe, nome ou período"></label>
+ <button type="button" id="sig-load">Consultar planilha</button></div>
+ <details><summary>Prévia local sem gravação</summary><label>Copie a aba da lista selecionada, colunas A até I com cabeçalho.<textarea id="sig-paste" rows="3"></textarea></label>
+ <button type="button" id="sig-preview">Visualizar dados copiados</button></details>
+ <p id="sig-status" role="status">Selecione empresa e filial e consulte a planilha.</p>
+ <div id="sig-results" style="overflow:auto;max-height:440px"></div></details>
       <section class="occ-analysis-center" aria-labelledby="occ-analysis-center-title">
         <div class="occ-analysis-center-head">
           <div><span class="eyebrow">Central de análise</span><h3 id="occ-analysis-center-title">Acompanhamento por situação</h3><p>Selecione uma área para aprofundar a conferência sem perder os filtros do painel.</p></div>
@@ -3136,7 +3148,7 @@
     <form id="wf-form" class="wf-form"><label for="wf-input">Seu pedido ou resposta</label><div class="wf-entry"><input id="wf-input" maxlength="1000" autocomplete="off" placeholder="Ex.: BH do João ou cadastrar colaborador" required><button id="wf-send" type="submit">Enviar</button></div><small>Escreva “ajuda” para ver sugestões ou “cancelar” para encerrar o pedido. Nenhuma alteração é gravada sem confirmação.</small></form>
   </dialog>
   <script src="/js/core.js?v=1.0.31-beta.122"></script>
-  <script src="/js/help-manual.js?v=senior-1.1.6"></script>
+  <script src="/js/help-manual.js?v=senior-1.1.6-sig1"></script>
   <script src="/js/admin-access.js?v=1.0.31-beta.30"></script>
   <script src="/js/competence-compare.js?v=1.0.31-beta.88"></script>
   <script src="/js/employees-imports.js?v=1.0.31-beta.105"></script>
@@ -3152,6 +3164,7 @@
   <script src="/js/imports-center.js?v=1.0.49-beta.116"></script>\n  <script src="/js/senior-sync.js?v=senior-1.1.6"></script>
   <script src="/js/occurrences-print-template.js?v=1.0.31-beta.36"></script>
   <script src="/js/occurrences-control.js?v=1.0.31-beta.104"></script>
+  <script src="/js/signature-panel.js?v=1"></script>
   <script src="/js/daily-dp-beta.js?v=1"></script>
   <script src="/js/justification-archive.js?v=7"></script>
   <script src="/js/system-command-parser.js?v=1"></script>

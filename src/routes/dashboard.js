@@ -672,6 +672,16 @@ router.get("/occurrences/daily-review",requireOccurrencesAccess,async(req,res,ne
 });
 
 
+router.get("/occurrences/signatures",requireOccurrencesAccess,async(req,res,next)=>{
+ res.set("Cache-Control","private, no-store");
+ if(req.user?.role!=="ADMIN"||req.user.isMasterAdmin!==true)return res.sendStatus(403);
+ const {companyId,branchId}=req.query;
+ if(!companyId||!branchId)return res.sendStatus(400);
+ try{await assertManagementUnit(req,companyId,branchId);}catch(error){return next(error);}
+ try{return res.json(await require("../services/signature-sheets").readSignatures(companyId,branchId));}
+ catch{return res.status(502).json({error:"Planilha de assinaturas indisponível."});}
+});
+
 async function dailyHistoryScope(req,res){
  if(req.user?.role!=="ADMIN"||req.user?.isMasterAdmin!==true){res.status(403).json({error:"Histórico restrito ao Administrador Master."});return null;}
  const companyId=String(req.query.companyId||"").trim().toLowerCase(),branchId=String(req.query.branchId||"").trim().toLowerCase(),month=String(req.query.month||"");
