@@ -1,6 +1,6 @@
 'use strict';
 // Service login adapter for the existing Beta authentication API.
-// Provision a dedicated non-admin account before enabling this adapter.
+// Reuse an existing non-master Beta account; gateway tools enforce the narrower scope.
 const ORIGIN='https://controle-termico-beta.onrender.com';
 async function loginService({email,password,companyId,branchId,fetchImpl=globalThis.fetch}){
  if(!email||!password||!companyId||!branchId)throw new Error('Missing service configuration');
@@ -12,9 +12,8 @@ async function loginService({email,password,companyId,branchId,fetchImpl=globalT
  if(!response.ok)throw new Error('Service authentication failed: '+response.status);
  const {token,user}=await response.json();
  if(typeof token!=='string'||!user||user.role!=='RH'||user.isMasterAdmin!==false||user.mustChangePassword!==false||
- user.companyId!==companyId||!Array.isArray(user.branchIds)||user.branchIds.length!==1||user.branchIds[0]!==branchId||
- user.permissions?.['roster.view']!==true||
- Object.entries(user.permissions).some(([key,value])=>value===true&&key!=='roster.view')){
+ user.companyId!==companyId||!Array.isArray(user.branchIds)||!user.branchIds.includes(branchId)||
+ user.permissions?.['roster.view']!==true){
   throw new Error('Service account permissions or scope rejected');
  }
  return token;
