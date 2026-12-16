@@ -16,6 +16,11 @@ async function smoke(config){
  if(!state||typeof state!=='object')throw new Error('invalid state');
  console.info('[dp360-smoke] PASS login options state');
  return true;
- }catch{console.warn('[dp360-smoke] FAIL stage='+stage);return false;}
+ }catch(error){
+ const message=String(error?.message||'');
+ const status=/^Service authentication failed: (\d{3})$/.exec(message);
+ const reason=status?'http_'+status[1]:message==='Service account permissions or scope rejected'?'profile_or_scope':error?.name==='TimeoutError'?'timeout':error?.name==='TypeError'?'transport':'other';
+ console.warn('[dp360-smoke] FAIL stage='+stage+' reason='+reason);return false;}
+
 }
 module.exports={smoke};
