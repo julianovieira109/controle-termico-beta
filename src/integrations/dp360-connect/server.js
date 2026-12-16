@@ -17,4 +17,4 @@ const app=express();
 app.disable('x-powered-by');
 app.get('/health',(_req,res)=>res.json({status:'ok'}));
 app.use('/mcp',rateLimit({windowMs:60000,limit:30}),express.json({limit:'32kb'}),createHandler({registry,secret:env.DP360_GATEWAY_SECRET}));
-app.listen(Number(env.PORT||3000),'0.0.0.0');
+app.listen(Number(env.PORT||3000),'0.0.0.0',()=>{require('./smoke').smoke(config);});
