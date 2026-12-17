@@ -824,6 +824,19 @@ WHERE active=TRUE
 
 
 -- Histórico de cobertura DP: somente contagens agregadas, sem registros individuais.
+CREATE TABLE IF NOT EXISTS dp_day_checks (
+ seq BIGSERIAL PRIMARY KEY, id UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),
+ company_id UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+ branch_id UUID NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
+ employee_id UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+ work_date DATE NOT NULL, card_stamp TEXT NOT NULL,
+ created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+ source TEXT NOT NULL CHECK(source IN ('local','connector')),
+ reviewed BOOLEAN NOT NULL DEFAULT FALSE, note VARCHAR(400) NOT NULL DEFAULT '',
+ senior_checked BOOLEAN, checked_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS dp_day_checks_latest ON dp_day_checks(company_id,branch_id,employee_id,work_date,card_stamp,seq DESC);
+
 CREATE TABLE IF NOT EXISTS dp_daily_review_history (
  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
  company_id UUID NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
