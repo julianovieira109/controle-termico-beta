@@ -32,6 +32,17 @@
    const retry=document.createElement('button');retry.className='secondary';retry.textContent='Tentar novamente';retry.onclick=()=>window.prepareRoster();panel.append(message,retry);host.append(panel);
   }finally{if(attempt===generation)loading=false;}
  };
+ let dirty=false,stale=false;
+ host.addEventListener("input",()=>{dirty=true;});
+ window.addEventListener("dp360:import",()=>{
+  if(!allowed()||!token)return;
+  if(host.closest(".view.active")&&dirty){stale=true;return;}
+  const visible=host.closest(".view.active");clear();dirty=false;
+  if(visible)window.prepareRoster();
+ });
+ new MutationObserver(()=>{
+  if(stale&&!host.closest(".view.active")){clear();stale=false;dirty=false;}
+ }).observe(document.getElementById("roster"),{attributes:true,attributeFilter:["class"]});
  window.addEventListener('escala:open-employees',()=>{if(allowed()&&token)navigate('employees');});
  window.addEventListener('controle:session-refreshed',apply);
  window.addEventListener('controle:app-ready',apply);
@@ -39,3 +50,4 @@
  new MutationObserver(theme).observe(document.body,{attributes:true,attributeFilter:['class']});
  apply();
 })();
+
