@@ -127,9 +127,11 @@ function renderSeniorMonitor(serverData={},extensionData=null){
   const config=serverData?.config||{};
   const active=config.active===true;
   const last=config.last_summary||{};
+  const stale=!config.last_success_at||Date.now()-Date.parse(config.last_success_at)>135*60000;
+  const missing=active&&extensionData?.active===false;
   if($("senior-monitor-state")){
     $("senior-monitor-state").textContent=active
-      ?(config.last_status==="ERROR"?"Falha de conexão":"Monitor 24h ativo")
+      ?(config.last_status==="ERROR"?"Falha de conexão":stale?"Coleta atrasada ou ainda não realizada":missing?"Sem conexão neste navegador":"Monitor ativo · coleta recente")
       :"Monitor desativado";
   }
   if($("senior-monitor-last"))$("senior-monitor-last").textContent=monitorDateTime(config.last_run_at);
@@ -142,7 +144,10 @@ function renderSeniorMonitor(serverData={},extensionData=null){
     $("senior-monitor-error").textContent=config.last_error||"";
     $("senior-monitor-error").hidden=!config.last_error;
   }
-  if($("senior-monitor-enable"))$("senior-monitor-enable").hidden=active;
+  if($("senior-monitor-enable")){
+    $("senior-monitor-enable").hidden=active&&!missing;
+    $("senior-monitor-enable").textContent=missing?"Reconectar neste navegador":"Ativar monitor 24h";
+  }
   if($("senior-monitor-disable"))$("senior-monitor-disable").hidden=!active;
   if($("senior-monitor-run"))$("senior-monitor-run").disabled=!active;
   if($("senior-monitor-schedule"))$("senior-monitor-schedule").textContent=
@@ -371,7 +376,10 @@ if($("senior-connector-download"))$("senior-connector-download").onclick=downloa
 if($("senior-sync-read"))$("senior-sync-read").onclick=readSeniorAndPreview;
 if($("senior-sync-confirm"))$("senior-sync-confirm").onclick=confirmSeniorSync;
 
-if($("senior-monitor-enable"))$("senior-monitor-enable").onclick=()=>setSeniorMonitor(true);
+if($("senior-monitor-enable"))$("senior-monitor-enable").onclick=()=>{
+  if($("senior-monitor-enable").textContent.includes("Reconectar")&&!window.confirm("Reconectar a filial selecionada a este navegador? A conexão anterior do seu usuário nessa filial será substituída."))return;
+  return setSeniorMonitor(true);
+};
 if($("senior-monitor-disable"))$("senior-monitor-disable").onclick=()=>setSeniorMonitor(false);
 if($("senior-monitor-run"))$("senior-monitor-run").onclick=runSeniorMonitorNow;
 
