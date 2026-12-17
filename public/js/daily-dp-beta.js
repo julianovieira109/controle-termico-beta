@@ -81,7 +81,9 @@ function init(){
  const last=payload.days.map(p=>p.imported_at).filter(Boolean).sort().at(-1);
  const time=t=>t?new Date(t).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"}):"sem registro";
  const scan={complete:"percurso concluído",partial:"leitura parcial",unavailable:"sem leitura automática"}[m?.scan]||"sem leitura automática";
- L("monitor").textContent=(m?.active?"Monitor ativo"+(m.last_status==="ERROR"?" · falha na última coleta":""):"Monitor não ativado para este usuário e filial")+" · Último sucesso do monitor: "+time(m?.last_success_at)+" · ✓ da última coleta: "+scan;
+ const delayed=m?.active&&(!m.last_success_at||Date.now()-Date.parse(m.last_success_at)>135*60000);
+ L("monitor").style.color=delayed?"#b45309":"";
+ L("monitor").textContent=(m?.active?(delayed?"Atenção • coleta atrasada ou ainda não realizada":"Monitor ativo")+(m.last_status==="ERROR"?" · falha na última coleta":""):"Monitor não ativado para este usuário e filial")+" · Último sucesso do monitor: "+time(m?.last_success_at)+" · ✓ da última coleta: "+scan;
  L("monitor").textContent+=" · Cadastro semanal: "+(!payload.weeklyReady?"aguardando conexão com o Drive":payload.weekly?time(payload.weekly.created_at)+" · "+payload.weekly.total_not_found+" divergências"+(Date.now()-Date.parse(payload.weekly.created_at)>604800000?" · atualização atrasada":""):"aguardando primeira importação");
  L("status").textContent="Cartões da competência: "+new Set(payload.days.map(p=>p.employee_id)).size+"/"+payload.employees.length+" colaboradores com dados. Última importação: "+time(last)+(payload.sheetState==="READ_OK"?"":" · Cruzamento externo incompleto. Nenhum abono presumido.");
  L("sheet-status").textContent="Google Sheets: "+({READ_OK:"duas fontes lidas",PARTIAL:"leitura parcial",NOT_CONFIGURED:"credencial ainda não configurada",CONFIG_INVALID:"configuração inválida",UNIT_NOT_CONFIGURED:"filial não configurada",AUTH_FAILED:"autenticação indisponível"}[payload.sheetState]||"não consultado")+" · Fonte 1: "+sourceKinds[0]+" · Fonte 2: "+sourceKinds[1];}
