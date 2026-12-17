@@ -252,14 +252,19 @@ router.post("/monitor/ingest",async(req,res,next)=>{
       payload,matched,missing,source:"SENIOR_API_READ_ONLY",monitor:true,monitorSummary
     });
     const observed=String(payload.seniorCompanyNumber)==="1"?reviewSync.verifiedRows(req.body?.review?.cards,matched,payload.periodStart,payload.periodEnd):[];
-    monitorSummary.checkedDays=await reviewSync.after(client,write.importId,config.company_id,config.branch_id,config.user_id,observed);
+    const coverage=await reviewSync.after(client,write.importId,config.company_id,config.branch_id,config.user_id,observed);
     await client.query(`INSERT INTO dp_daily_review_history(company_id,branch_id,competence,period_start,period_end,reference_day,active_count,imported_count,created_by)
       SELECT $1::uuid,$2::uuid,to_char($4::date,'YYYY-MM'),$3::date,$4::date,(NOW() AT TIME ZONE 'America/Sao_Paulo')::date,
       COUNT(*)::int,COUNT(*) FILTER(WHERE EXISTS (SELECT 1 FROM employee_point_days p WHERE p.employee_id=e.id
       AND p.company_id=e.company_id AND p.branch_id=e.branch_id AND p.import_id=$5::uuid AND p.work_date<(NOW() AT TIME ZONE 'America/Sao_Paulo')::date))::int,$6::uuid
       FROM employees e WHERE e.company_id=$1::uuid AND e.branch_id=$2::uuid AND e.status='ATIVO'`,
       [config.company_id,config.branch_id,payload.periodStart,payload.periodEnd,write.importId,config.user_id]);
-    monitorSummary.checkScan=observed.length?(req.body.review.state==="complete"?"complete":"partial"):"unavailable";
+    monitorSummary.checkedDays=coverage.fresh;
+    monitorSummary.expectedDays=coverage.total;
+    monitorSummary.cardsRead=new Set(observed.map(r=>r.employee)).size;
+    monitorSummary.cardsExpected=matched.length;
+    monitorSummary.checkScan=!observed.length?"unavailable":
+      req.body.review.state==="complete"&&coverage.fresh===coverage.total&&monitorSummary.cardsRead===matched.length?"complete":"partial";
     await client.query(`
       UPDATE senior_monitor_configs
       SET last_run_at=NOW(),last_success_at=NOW(),last_status='OK',last_error=NULL,last_summary=$2::jsonb,updated_at=NOW()
@@ -276,7 +281,7 @@ router.post("/monitor/ingest",async(req,res,next)=>{
     res.json({
       success:true,status:"OK",employees:matched.length,missing:missing.length,
       savedDays:write.savedDays,newIssues:monitorSummary.newIssueCount,
-      changedDays:monitorSummary.changedDayCount,currentIssues:monitorSummary.currentIssueCount
+      checkScan:monitorSummary.checkScan,checkedDays:coverage.fresh,expectedDays:coverage.total,changedDays:monitorSummary.changedDayCount,currentIssues:monitorSummary.currentIssueCount
     });
   }catch(error){
     try{await client.query("ROLLBACK");}catch{}
@@ -512,7 +517,7 @@ router.get("/connector.zip",(req,res,next)=>{
     const files=names.map(name=>({name,content:fs.readFileSync(path.join(root,name),"utf8")}));
     const archive=zipStored(files);
     res.set("Content-Type","application/zip");
-    res.set("Content-Disposition",'attachment; filename="Controle-Termico-Conector-Senior-Beta118.zip"');
+    res.set("Content-Disposition",'attachment; filename="Controle-Termico-Conector-Senior-Beta119.zip"');
     res.set("Cache-Control","no-store");
     res.send(archive);
   }catch(error){next(error);}
