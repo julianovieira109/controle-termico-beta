@@ -541,3 +541,35 @@ async function collectSeniorOnce(){
     }
   };
 }
+
+// Somente o espelho visível. Nenhum clique, token, motivo ou batida sai da aba.
+function readVisibleChecks(){
+ const body=document.body.innerText;
+ const registration=body.match(/Cadastro\s*\n(\d+)\s*\n/)?.[1];
+ const count=Number(body.match(/DIAS APURADOS\s+Todos \((\d+)\)/)?.[1]);
+ const nodes=[...document.querySelectorAll('a[id*="verificar-dia-"]')].filter(a=>a.getClientRects().length);
+ if(!registration||!count||nodes.length!==count)return null;
+ const days=[];
+ for(const a of nodes){
+  const m=a.id.match(/^(des)?verificar-dia-1-1-(\d+)-(\d{4}-\d{2}-\d{2})$/);
+  const icon=a.querySelector('i.fa-check');
+  if(!m||m[2]!==registration||!icon||!a.closest("tr")?.innerText.trim().startsWith(m[3].slice(8)+"/"+m[3].slice(5,7)))return null;
+  const color=getComputedStyle(icon).color;
+  if(m[1]?(color!=="rgb(12, 147, 72)"||getComputedStyle(a).borderColor!==color):color!=="rgb(170, 170, 170)")return null;
+  days.push({date:m[3],green:!!m[1]});
+ }
+ if(new Set(days.map(d=>d.date)).size!==count)return null;
+ const lines=body.split("Cadastro\n")[0].split("\n").map(l=>l.trim()).filter(Boolean);
+ const name=lines.at(-2);
+ return name&&lines.at(-3)?.endsWith(name)?{registration,name,days}:null;
+}
+chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
+ if(msg?.type!=="DP_READ_CHECKS"||!sender.url?.startsWith("https://controle-termico-beta.onrender.com/"))return;
+ (async()=>{
+  const tabs=await chrome.tabs.query({url:"https://ocweb07s1p.seniorcloud.com.br/*"});
+  if(tabs.length!==1)return null;
+  const [r]=await chrome.scripting.executeScript({target:{tabId:tabs[0].id},func:readVisibleChecks});
+  return r?.result||null;
+ })().then(data=>reply({ok:true,data})).catch(()=>reply({ok:false}));
+ return true;
+});
