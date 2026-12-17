@@ -34,3 +34,6 @@ SEGURANÇA
 - O servidor recebe somente os dados operacionais já retornados pela Senior.
 - O monitor usa uma chave própria, revogável, emitida pelo Controle Térmico.
 - Ao desativar o monitor, a chave é trocada e deixa de funcionar.
+
+
+1.1.7 • Em Ocorrências → Central de Conferência de Ponto, o Administrador Master escolhe empresa, filial e competência e clica em Consultar filial e competência. Atualize os cartões pela importação habitual. No Beta, atualize a extensão Conector Senior para 1.1.7, recarregue o DP360 e clique em Ler ✓ da Senior. Mantenha um único espelho aberto na Senior e percorra os colaboradores, aguardando a leitura de cada um. Pare a leitura ao terminar. Funciona para empresa 1, tipo 1, com nome e matrícula coincidentes. Verde registra a última verificação observada, sem indicar abono. Azul registra revisão local. Sem leitura indica ausência de confirmação. Revisar salva ou reabre o dia com nota. Histórico mostra os últimos 100 eventos. Reimportações podem reabrir dias. O filtro de novatos exige data de admissão inicial. Confira os cartões, a coleta e as duas fontes antes de concluir. Exporte a seleção em XML do Excel ou imprima em PDF. O painel não grava na Senior.
