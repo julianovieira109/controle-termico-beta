@@ -1,5 +1,6 @@
 "use strict";
 
+const REVIEW_ALARM="dp-review-continue-19";
 const MONITOR_ALARM="ct-senior-monitor-2h";
 
 function nextEvenHourTimestamp(now=new Date()){
@@ -54,11 +55,14 @@ function currentDateSaoPaulo(){
 }
 
 let runningMonitor;
-function runMonitor(){
- if(!runningMonitor)runningMonitor=monitorCycle().finally(()=>{runningMonitor=null;});
+function runMonitor(continuation=false){
+ if(!runningMonitor)runningMonitor=monitorCycle(continuation).finally(()=>{runningMonitor=null;});
  return runningMonitor;
 }
-async function monitorCycle(){
+async function monitorCycle(continuation){
+  const progress=(await chrome.storage.session.get("dpReview19")).dpReview19;
+  if(continuation&&(!progress||Date.now()-progress.time>=1800000))return;
+  await chrome.alarms.clear(REVIEW_ALARM);
   const {seniorMonitor}=await chrome.storage.local.get("seniorMonitor");
   if(!seniorMonitor?.active||!seniorMonitor?.monitorToken){
     return {ok:false,error:"Monitor Senior não está configurado."};
@@ -81,8 +85,12 @@ async function monitorCycle(){
       await chrome.storage.local.set({seniorMonitorLast:result});
       return result;
     }
-    const review=await collectReviewCards(collected.payload).catch(()=>({cards:[],state:"unavailable"}));
+    const review=await collectReviewCards(collected.payload,Date.parse(startedAt)+165000).catch(()=>({cards:[],state:"unavailable"}));
+    const next=review.state==="batch"&&review.cards.length>0&&review.round<7;
+    if(next)await chrome.alarms.create(REVIEW_ALARM,{when:Date.now()+60000});
     const server=await postMonitorResult(seniorMonitor,{payload:collected.payload,review});
+    server.continuing=next;
+    if(review.state==="complete")await chrome.storage.session?.remove("dpReview19").catch(()=>{});
     const result={ok:true,server,startedAt,finishedAt:new Date().toISOString()};
     await chrome.storage.local.set({seniorMonitorLast:result});
     return result;
@@ -98,6 +106,7 @@ async function monitorCycle(){
 chrome.runtime.onInstalled.addListener(()=>{scheduleMonitor().catch(()=>{});});
 chrome.runtime.onStartup.addListener(()=>{scheduleMonitor().catch(()=>{});});
 chrome.alarms.onAlarm.addListener(alarm=>{
+  if(alarm.name===REVIEW_ALARM)runMonitor(true).catch(()=>{});
   if(alarm.name===MONITOR_ALARM)runMonitor().catch(()=>{});
 });
 
@@ -119,6 +128,8 @@ chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
         }});
       }else{
         await chrome.storage.local.remove(["seniorMonitor","seniorMonitorLast"]);
+        await chrome.storage.session?.remove("dpReview19");
+        await chrome.alarms.clear(REVIEW_ALARM);
       }
       await scheduleMonitor();
       sendResponse({ok:true,status:await monitorStatus()});
@@ -579,11 +590,26 @@ function reviewNavigation(command,expected,period){
  const periodText=period.map(d=>d.slice(8)+"/"+d.slice(5,7)).join(" a ");
  if(!text.replace(/\s+/g," ").includes(periodText))return "period";
  const rows=[...document.querySelectorAll('td[id^="abrir-detalhes-nome-1-1-"]')].filter(visible);
- if(command==="restore"){
+ if(command==="seek"||command==="home"){
   if(!rows.length||!location.pathname.endsWith("/manager/all"))return "waiting";
-  const page=document.getElementById("pagina-1");
-  if(page&&visible(page)&&page.innerText.trim()==="1"&&!page.closest(".active"))page.click();
-  return "done";
+  if(!/Filial\s+0*2\s*-\s*Tran[s]?zilog/i.test(text))return "scope";
+  const current=Number(document.querySelector(".pagination .active")?.innerText.trim()||1);
+  const target=command==="home"?1:expected.page;
+  if(current!==target){
+   const link=document.getElementById("pagina-"+target);
+   if(!link||!visible(link)||link.innerText.trim()!==String(target))return "end";
+   link.click();return "loading";
+  }
+  if(command==="home")return "done";
+  const ids=rows.map(row=>row.innerText.trim().match(/^(\d+)\s+-\s+/)?.[1]);
+  if(ids.some(id=>!id||!expected.all.includes(id)))return "scope";
+  const index=ids.findIndex(id=>expected.todo.includes(id));
+  if(index===-1)return "nextPage";
+  rows[index].click();return ids[index];
+ }
+ if(command==="identity"){
+  const id=text.match(/Cadastro\s*\n(\d+)\s*\n/)?.[1];
+  return expected.includes(id)?id:"waiting";
  }
  if(command==="start"){
   if(!/Filial\s+0*2\s*-\s*Tran[s]?zilog/i.test(text)||!rows.length||!location.pathname.endsWith("/manager/all"))return "list";
@@ -595,14 +621,14 @@ function reviewNavigation(command,expected,period){
   row.click();return id;
  }
  const id=text.match(/Cadastro\s*\n(\d+)\s*\n/)?.[1];
- if(!id||id!==expected||!document.querySelector('a[id*="verificar-dia-1-1-'+id+'-"]'))return "changed";
+ if(!id||id!==expected||command!=="return"&&!document.querySelector('a[id*="verificar-dia-1-1-'+id+'-"]'))return "changed";
  const buttons=[...document.querySelectorAll("button")].filter(visible);
  const found=command==="return"?buttons.filter(b=>b.innerText.trim()==="Voltar"):
  buttons.filter(b=>b.querySelector(".fa-chevron-right")&&!b.innerText.trim()&&!b.closest("table,aside,nav"));
  if(found.length!==1)return "end";
  found[0].click();return "ok";
 }
-async function collectReviewCards(payload){
+async function collectReviewCards(payload,deadline=Infinity){
  const cards=[],ids=payload.employees.map(x=>String(x.colaborador?.numeroCadastro??x.detail?.colaborador?.numeroCadastro??"")).filter(Boolean);
  const period=[payload.periodStart,payload.periodEnd];
  if(String(payload.seniorCompanyNumber)!=="1"||!ids.length)return {cards,state:"scope"};
@@ -615,30 +641,91 @@ async function collectReviewCards(payload){
   return (await chrome.scripting.executeScript({target:{tabId},func,args}))[0]?.result;
  };
  let state="partial",last="";
- const until=Date.now()+220000;
+ if(new Set(ids).size!==ids.length||ids.length!==payload.employees.length)return {cards,state:"identity"};
+ // Only resume the same snapshot in this Edge session. Never cache credentials.
+ const cache=chrome.storage?.session,key="dpReview19";
+ const hash=cache?Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode(JSON.stringify([tabId,period,ids.slice().sort()]))))).join("."):"";
+ const prior=cache?(await cache.get(key))[key]:null;
+ const resume=prior?.hash===hash&&Date.now()-prior.time<1800000;
+ const round=resume?prior.round+1:1;
+ const fingerprints={};
+ if(cache)await Promise.all(ids.map(async(id,i)=>{
+  const bytes=new TextEncoder().encode(JSON.stringify(payload.employees[i]));
+  fingerprints[id]=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes))).join(".");
+ }));
+ if(resume)cards.push(...prior.cards.filter(c=>prior.fingerprints[c.registration]===fingerprints[c.registration]));
+ const initial=cards.length;
+ const time=resume?prior.time:Date.now();
+ const seen=new Set(cards.map(c=>c.registration)),attempted=new Set(seen);
+ const until=Math.min(time+1800000,deadline);
+ let opened=false,page=1,block=0;
+ async function leave(){
+  if(!opened)return true;
+  // The next card may already be displayed even if it could not be parsed.
+  for(let n=0;n<15;n++){
+   const id=await call(reviewNavigation,"identity",ids,period);
+   if(ids.includes(id)&&await call(reviewNavigation,"return",id,period)==="ok"){
+    opened=false;return true;
+   }
+   await delay(350);
+  }
+  return false;
+ }
+ async function seek(){
+  const todo=ids.filter(id=>!attempted.has(id));
+  if(!todo.length)return null;
+  for(let n=0;n<60&&Date.now()<until;n++){
+   const result=await call(reviewNavigation,"seek",{page,todo,all:ids},period);
+   if(todo.includes(result)){opened=true;block=0;return result;}
+   if(result==="nextPage"){page++;continue;}
+   if(!["waiting","loading","period"].includes(result))return null;
+   await delay(result==="loading"?1000:400);
+  }
+  return null;
+ }
  try{
-  const first=await call(reviewNavigation,"start",ids,period);
-  if(!ids.includes(first))return {cards,state:first||"list"};
-  while(cards.length<ids.length&&Date.now()<until){
-   let card;
-   for(let retry=0;retry<30;retry++){
-    await delay(300);
-    card=await call(readVisibleChecks);
-    if(card&&card.registration!==last)break;
-   }
-   if(!card||!ids.includes(card.registration)||(!last&&card.registration!==first)||cards.some(c=>c.registration===card.registration))break;
-   if(!card.days.every(d=>d.date>=period[0]&&d.date<=period[1]))break;
-   cards.push(card);last=card.registration;
-   if(cards.length===ids.length){state="complete";break;}
-   if(await call(reviewNavigation,"next",last,period)!=="ok")break;
+  let first;
+  if(resume)first=await seek();
+  else{
+   first=await call(reviewNavigation,"start",ids,period);
+   if(!ids.includes(first))return {cards,state:first||"list"};
+   opened=true;
   }
-  if(last&&await call(reviewNavigation,"return",last,period)==="ok"){
-   for(let n=0;n<12;n++){
-    await delay(300);
-    if(await call(reviewNavigation,"restore",last,period)==="done")break;
+  while(first&&cards.length<ids.length&&Date.now()<until){
+   let card=null;
+   for(let retry=0;retry<45&&Date.now()<until;retry++){
+    await delay(350);
+    const candidate=await call(readVisibleChecks);
+    if(candidate&&candidate.registration!==last){card=candidate;break;}
+   }
+   if(!card||!ids.includes(card.registration)||(!block&&card.registration!==first)||
+      attempted.has(card.registration)||!card.days.length||!card.days.every(d=>d.date>=period[0]&&d.date<=period[1])){
+    if(!block)attempted.add(first);
+    if(!await leave())break;
+    first=await seek();continue;
+   }
+   cards.push(card);last=card.registration;seen.add(last);attempted.add(last);block++;
+   if(cache)await cache.set({[key]:{hash,time,cards,fingerprints,round}});
+   if(cards.length===ids.length)break;
+   if(block>=10||Date.now()>=until||await call(reviewNavigation,"next",last,period)!=="ok"){
+    if(!await leave())break;
+    first=await seek();
    }
   }
+  state=seen.size===ids.length?"complete":
+   Date.now()>=until&&cards.length>initial&&Date.now()-time<1650000?"batch":"partial";
  }catch{state="paused";}
- return {cards,state};
+ finally{
+  try{
+   if(await leave()){
+    for(let n=0;n<30;n++){
+     const r=await call(reviewNavigation,"home",[],period);
+     if(["done","end","scope"].includes(r))break;
+     await delay(400);
+    }
+   }
+  }catch{/* Stop immediately if the user takes over. */}
+ }
+ return {cards,state,round};
 }
-

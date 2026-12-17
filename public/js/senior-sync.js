@@ -16,7 +16,7 @@ function seniorSyncSetStatus(message,type=""){
 function seniorSyncUpdateConnectorState(){
   const badge=$("senior-connector-state");
   if(!badge)return;
-  const monitorReady=seniorConnectorReady&&["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8"].includes(seniorConnectorVersion);
+  const monitorReady=seniorConnectorReady&&["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8","1.1.9"].includes(seniorConnectorVersion);
   badge.textContent=!seniorConnectorReady
     ?"Conector não detectado"
     :monitorReady?`Conector 24h detectado · v${seniorConnectorVersion}`:`Atualização do conector necessária · v${seniorConnectorVersion||"?"}`;
@@ -123,6 +123,13 @@ function monitorDateTime(value){
   return Number.isNaN(date.getTime())?"—":date.toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
 }
 
+function seniorCoverageText(last){
+  if(!last.checkScan)return "";
+  const status=last.checkScan==="complete"?"completa":last.checkScan==="partial"?"parcial":"indisponível";
+  return (last.continuing?"Próximo bloco agendado. ":"")+"Leitura de vistos "+status+(Number.isInteger(last.expectedDays)?
+    " · "+last.checkedDays+" de "+last.expectedDays+" dias para revisão nesta coleta":"")+
+    (last.cardsExpected?" · "+last.cardsRead+" de "+last.cardsExpected+" cartões ativos":"");
+}
 function renderSeniorMonitor(serverData={},extensionData=null){
   const config=serverData?.config||{};
   const active=config.active===true;
@@ -141,8 +148,8 @@ function renderSeniorMonitor(serverData={},extensionData=null){
   if($("senior-monitor-current"))$("senior-monitor-current").textContent=String(last.currentIssueCount||0);
   if($("senior-monitor-changed"))$("senior-monitor-changed").textContent=String(last.changedDayCount||0);
   if($("senior-monitor-error")){
-    $("senior-monitor-error").textContent=config.last_error||"";
-    $("senior-monitor-error").hidden=!config.last_error;
+    $("senior-monitor-error").textContent=config.last_error||(active&&last.checkScan!=="complete"?seniorCoverageText(last):"");
+    $("senior-monitor-error").hidden=!$("senior-monitor-error").textContent;
   }
   if($("senior-monitor-enable")){
     $("senior-monitor-enable").hidden=active&&!missing;
@@ -164,7 +171,7 @@ async function loadSeniorMonitorConfig(){
   try{
     const server=await api(`/api/senior-sync/monitor-config?companyId=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchId)}`);
     let extensionStatus=null;
-    if(seniorConnectorReady&&["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8"].includes(seniorConnectorVersion)){
+    if(seniorConnectorReady&&["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8","1.1.9"].includes(seniorConnectorVersion)){
       try{
         const ext=await requestSeniorConnectorMessage("CT_SENIOR_MONITOR_STATUS_REQUEST","CT_SENIOR_MONITOR_STATUS_RESULT",{},8000);
         if(ext?.ok)extensionStatus=ext.status;
@@ -183,7 +190,7 @@ async function setSeniorMonitor(active){
     seniorSyncSetStatus("Selecione empresa e filial antes de configurar o monitor.","error");
     return;
   }
-  if(active&&(!seniorConnectorReady||!["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8"].includes(seniorConnectorVersion))){
+  if(active&&(!seniorConnectorReady||!["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8","1.1.9"].includes(seniorConnectorVersion))){
     seniorSyncSetStatus("Atualize o Conector Senior para a versão 24h antes de ativar o monitor.","error");
     return;
   }
@@ -234,7 +241,7 @@ async function runSeniorMonitorNow(){
       420000
     );
     if(!result?.ok)throw new Error(result?.error||"A verificação automática falhou.");
-    seniorSyncSetStatus(`Monitor atualizado: ${result.server?.newIssues||0} nova(s) pendência(s) e ${result.server?.changedDays||0} dia(s) alterado(s).`,"success");
+    seniorSyncSetStatus(`Monitor atualizado: ${result.server?.newIssues||0} nova(s) pendência(s) e ${result.server?.changedDays||0} dia(s) alterado(s). ${seniorCoverageText(result.server||{})}`,"success");
     await loadSeniorMonitorConfig();
     await loadSeniorSyncHistory();
     if(typeof refreshImportRelatedViews==="function")await refreshImportRelatedViews();
@@ -283,7 +290,7 @@ async function downloadSeniorConnector(){
     const url=URL.createObjectURL(blob);
     const link=document.createElement("a");
     link.href=url;
-    link.download="Controle-Termico-Conector-Senior-Beta118.zip";
+    link.download="Controle-Termico-Conector-Senior-Beta119.zip";
     document.body.appendChild(link);
     link.click();
     link.remove();
