@@ -3,18 +3,9 @@
 const MONITOR_ALARM="ct-senior-monitor-2h";
 
 function nextEvenHourTimestamp(now=new Date()){
-  const next=new Date(now);
-  next.setMinutes(0,0,0);
-  let hour=next.getHours();
-  if(now.getMinutes()>0||now.getSeconds()>0||now.getMilliseconds()>0)hour+=1;
-  if(hour%2!==0)hour+=1;
-  if(hour>=24){
-    next.setDate(next.getDate()+1);
-    hour=0;
-  }
-  next.setHours(hour,0,0,0);
-  if(next.getTime()<=now.getTime())next.setHours(next.getHours()+2);
-  return next.getTime();
+  const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:"America/Sao_Paulo",hourCycle:"h23",hour:"2-digit"}).format(now));
+  const next=new Date(now);next.setUTCMinutes(0,0,0);
+  return next.getTime()+(hour%2===0?2:1)*3600000;
 }
 
 async function scheduleMonitor(){
@@ -62,7 +53,12 @@ function currentDateSaoPaulo(){
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
-async function runMonitor(){
+let runningMonitor;
+function runMonitor(){
+ if(!runningMonitor)runningMonitor=monitorCycle().finally(()=>{runningMonitor=null;});
+ return runningMonitor;
+}
+async function monitorCycle(){
   const {seniorMonitor}=await chrome.storage.local.get("seniorMonitor");
   if(!seniorMonitor?.active||!seniorMonitor?.monitorToken){
     return {ok:false,error:"Monitor Senior não está configurado."};
@@ -85,7 +81,8 @@ async function runMonitor(){
       await chrome.storage.local.set({seniorMonitorLast:result});
       return result;
     }
-    const server=await postMonitorResult(seniorMonitor,{payload:collected.payload});
+    const review=await collectReviewCards(collected.payload).catch(()=>({cards:[],state:"unavailable"}));
+    const server=await postMonitorResult(seniorMonitor,{payload:collected.payload,review});
     const result={ok:true,server,startedAt,finishedAt:new Date().toISOString()};
     await chrome.storage.local.set({seniorMonitorLast:result});
     return result;
@@ -573,3 +570,75 @@ chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
  })().then(data=>reply({ok:true,data})).catch(()=>reply({ok:false}));
  return true;
 });
+
+
+// Only navigate the existing employee list. Never invoke a verification control.
+function reviewNavigation(command,expected,period){
+ const text=document.body.innerText;
+ const visible=el=>el.getClientRects().length&&!el.disabled&&!el.closest(".disabled,[aria-disabled=true]");
+ const periodText=period.map(d=>d.slice(8)+"/"+d.slice(5,7)).join(" a ");
+ if(!text.replace(/\s+/g," ").includes(periodText))return "period";
+ const rows=[...document.querySelectorAll('td[id^="abrir-detalhes-nome-1-1-"]')].filter(visible);
+ if(command==="restore"){
+  if(!rows.length||!location.pathname.endsWith("/manager/all"))return "waiting";
+  const page=document.getElementById("pagina-1");
+  if(page&&visible(page)&&page.innerText.trim()==="1"&&!page.closest(".active"))page.click();
+  return "done";
+ }
+ if(command==="start"){
+  if(!/Filial\s+0*2\s*-\s*Tran[s]?zilog/i.test(text)||!rows.length||!location.pathname.endsWith("/manager/all"))return "list";
+  const row=rows[0];
+  if(!/^\d+\s+-\s+/.test(row.innerText.trim()))return "list";
+  const id=row.innerText.trim().split(/\s/)[0];
+  if(!expected.includes(id))return "identity";
+  if(document.querySelector(".pagination .active")&&document.querySelector(".pagination .active").innerText.trim()!=="1")return "page";
+  row.click();return id;
+ }
+ const id=text.match(/Cadastro\s*\n(\d+)\s*\n/)?.[1];
+ if(!id||id!==expected||!document.querySelector('a[id*="verificar-dia-1-1-'+id+'-"]'))return "changed";
+ const buttons=[...document.querySelectorAll("button")].filter(visible);
+ const found=command==="return"?buttons.filter(b=>b.innerText.trim()==="Voltar"):
+ buttons.filter(b=>b.querySelector(".fa-chevron-right")&&!b.innerText.trim()&&!b.closest("table,aside,nav"));
+ if(found.length!==1)return "end";
+ found[0].click();return "ok";
+}
+async function collectReviewCards(payload){
+ const cards=[],ids=payload.employees.map(x=>String(x.colaborador?.numeroCadastro??x.detail?.colaborador?.numeroCadastro??"")).filter(Boolean);
+ const period=[payload.periodStart,payload.periodEnd];
+ if(String(payload.seniorCompanyNumber)!=="1"||!ids.length)return {cards,state:"scope"};
+ const tabs=await chrome.tabs.query({url:"https://ocweb07s1p.seniorcloud.com.br/*"});
+ if(tabs.length!==1||tabs[0].active)return {cards,state:"background"};
+ const tabId=tabs[0].id;
+ const call=async(func,...args)=>{
+  const tab=await chrome.tabs.get(tabId);
+  if(tab.active||!tab.url?.startsWith("https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/"))throw Error("paused");
+  return (await chrome.scripting.executeScript({target:{tabId},func,args}))[0]?.result;
+ };
+ let state="partial",last="";
+ const until=Date.now()+220000;
+ try{
+  const first=await call(reviewNavigation,"start",ids,period);
+  if(!ids.includes(first))return {cards,state:first||"list"};
+  while(cards.length<ids.length&&Date.now()<until){
+   let card;
+   for(let retry=0;retry<30;retry++){
+    await delay(300);
+    card=await call(readVisibleChecks);
+    if(card&&card.registration!==last)break;
+   }
+   if(!card||!ids.includes(card.registration)||(!last&&card.registration!==first)||cards.some(c=>c.registration===card.registration))break;
+   if(!card.days.every(d=>d.date>=period[0]&&d.date<=period[1]))break;
+   cards.push(card);last=card.registration;
+   if(cards.length===ids.length){state="complete";break;}
+   if(await call(reviewNavigation,"next",last,period)!=="ok")break;
+  }
+  if(last&&await call(reviewNavigation,"return",last,period)==="ok"){
+   for(let n=0;n<12;n++){
+    await delay(300);
+    if(await call(reviewNavigation,"restore",last,period)==="done")break;
+   }
+  }
+ }catch{state="paused";}
+ return {cards,state};
+}
+
