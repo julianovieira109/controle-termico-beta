@@ -60,7 +60,7 @@ function changes(data,card){
 }
 function key(p){return {employee:p.employee_id,date:p.work_date,stamp:p.stamp,rev:p.rev??null};}
 function mount(host,data,unit,match,api){
- host.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><input placeholder="Nome ou matrícula" aria-label="Nome ou matrícula"><select aria-label="Situação"><option>Pendente</option><option>Todos</option><option>Senior</option><option>Painel</option></select><select aria-label="Turno"></select><select aria-label="Coordenador"></select><select aria-label="Ocorrências"><option>Todas as ocorrências</option><option>2 ou mais possíveis faltas</option><option>3 ou mais possíveis faltas</option><option>Conferir coleta</option></select><button type="button" class="secondary">Ler ✓ da Senior</button><button type="button" class="secondary">Excel (.xml)</button></div><p class="hint">✓ verde = verificado na Senior, sem presumir abono. ✓ azul = revisão no DP360. Sem leitura = indicador desconhecido. Contagem de possíveis faltas em aberto exclui batidas parciais e suspeita de coleta. Os alertas são acumulados na competência.</p><p role="status"></p><strong></strong><div style="overflow:auto"></div>';
+ host.innerHTML='<div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><input placeholder="Nome ou matrícula" aria-label="Nome ou matrícula"><select aria-label="Situação"><option>Pendente</option><option>Todos</option><option>Senior</option><option>Painel</option></select><select aria-label="Turno"></select><select aria-label="Coordenador"></select><select aria-label="Ocorrências"><option>Todas as ocorrências</option><option>2 ou mais possíveis faltas</option><option>3 ou mais possíveis faltas</option><option>Conferir coleta</option></select><button type="button" class="secondary">Leitura avulsa do espelho</button><button type="button" class="secondary">Excel (.xml)</button></div><p class="hint">✓ verde = verificado na Senior, sem presumir abono. ✓ azul = revisão no DP360. Sem leitura = indicador desconhecido. Contagem de possíveis faltas em aberto exclui batidas parciais e suspeita de coleta. Os alertas são acumulados na competência.</p><p role="status"></p><strong></strong><div style="overflow:auto"></div>';
  const q=host.querySelector("input"),[state,shift,lead,type]=host.querySelectorAll("select");
  const [sync,excel]=host.querySelectorAll("button"),msg=host.querySelector('[role="status"]'),box=host.lastElementChild;
  const base="/api/dashboard/occurrences/daily-review/checks?";
@@ -108,7 +108,7 @@ function mount(host,data,unit,match,api){
   if(b.dataset.log!=null){
    try{
     const r=await api(url+"&"+new URLSearchParams({employee:p.employee_id,date:p.work_date}));
-    if(!closed)root.alert(e.name+" · "+fmt(p.work_date)+"\n"+(r.history.map(h=>new Date(h.created_at).toLocaleString("pt-BR")+" · "+(h.source==="local"?h.reviewed?"Revisado":"Reaberto":h.senior_checked?"Senior ✓":"Senior sem ✓")+" "+h.note).join("\n")||"Sem histórico."));
+    if(!closed)root.alert(e.name+" · "+fmt(p.work_date)+"\n"+(r.history.map(h=>new Date(h.created_at).toLocaleString("pt-BR")+" · "+(h.source==="local"?h.reviewed?"Revisado":"Reaberto":h.senior_checked==null?"Revisão preservada":h.senior_checked?"Senior ✓":"Senior sem ✓")+" "+h.note).join("\n")||"Sem histórico."));
    }catch(err){msg.textContent=err.message;}
    return;
   }
@@ -117,7 +117,7 @@ function mount(host,data,unit,match,api){
   if(note.length>400){msg.textContent="Use até 400 caracteres.";return;}
   await save([{...key(p),source:"local",reviewed:!p.reviewed,note}]);
  };
- function stop(){clearInterval(timer);timer=null;request=null;sync.textContent="Ler ✓ da Senior";}
+ function stop(){clearInterval(timer);timer=null;request=null;sync.textContent="Leitura avulsa do espelho";}
  function poll(){
   if(busy||closed)return;
   request=root.crypto.randomUUID();

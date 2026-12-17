@@ -9,6 +9,7 @@ const {authenticate,applyScope,requirePermission}=require("../middleware/auth");
 const {normalizeRegistration,normalizeSeniorEmployee,validatePayload}=require("../services/senior-sync");
 const {buildMonitorSnapshot}=require("../services/senior-monitor");
 
+const reviewSync=require("../services/senior-review-sync");
 const router=express.Router();
 
 function forbidden(message){
@@ -245,10 +246,20 @@ router.post("/monitor/ingest",async(req,res,next)=>{
 
     const monitorSummary=buildMonitorSnapshot(matched.map(item=>item.senior),config.last_summary||{});
     await client.query("BEGIN");
+    await reviewSync.before(client,matched.map(m=>m.system.id),config.company_id,config.branch_id,payload.periodStart,payload.periodEnd);
     const write=await writeSeniorPayload({
       client,userId:config.user_id,companyId:config.company_id,branchId:config.branch_id,
       payload,matched,missing,source:"SENIOR_API_READ_ONLY",monitor:true,monitorSummary
     });
+    const observed=String(payload.seniorCompanyNumber)==="1"?reviewSync.verifiedRows(req.body?.review?.cards,matched,payload.periodStart,payload.periodEnd):[];
+    monitorSummary.checkedDays=await reviewSync.after(client,write.importId,config.company_id,config.branch_id,config.user_id,observed);
+    await client.query(`INSERT INTO dp_daily_review_history(company_id,branch_id,competence,period_start,period_end,reference_day,active_count,imported_count,created_by)
+      SELECT $1::uuid,$2::uuid,to_char($4::date,'YYYY-MM'),$3::date,$4::date,(NOW() AT TIME ZONE 'America/Sao_Paulo')::date,
+      COUNT(*)::int,COUNT(*) FILTER(WHERE EXISTS (SELECT 1 FROM employee_point_days p WHERE p.employee_id=e.id
+      AND p.company_id=e.company_id AND p.branch_id=e.branch_id AND p.import_id=$5::uuid AND p.work_date<(NOW() AT TIME ZONE 'America/Sao_Paulo')::date))::int,$6::uuid
+      FROM employees e WHERE e.company_id=$1::uuid AND e.branch_id=$2::uuid AND e.status='ATIVO'`,
+      [config.company_id,config.branch_id,payload.periodStart,payload.periodEnd,write.importId,config.user_id]);
+    monitorSummary.checkScan=observed.length?(req.body.review.state==="complete"?"complete":"partial"):"unavailable";
     await client.query(`
       UPDATE senior_monitor_configs
       SET last_run_at=NOW(),last_success_at=NOW(),last_status='OK',last_error=NULL,last_summary=$2::jsonb,updated_at=NOW()
@@ -285,6 +296,16 @@ router.post("/monitor/ingest",async(req,res,next)=>{
   }
 });
 
+router.get("/freshness",authenticate,applyScope,async(req,res,next)=>{
+ try{
+  const params=req.scope.isAdmin?[]:[req.scope.companyId,req.scope.branchIds];
+  const {rows:[last]}=await pool.query(`SELECT id,details->'period' period FROM employee_imports
+   WHERE company_id IS NOT NULL AND branch_id IS NOT NULL
+   ${req.scope.isAdmin?"":"AND company_id=$1 AND branch_id=ANY($2::uuid[])"}
+   ORDER BY created_at DESC,id DESC LIMIT 1`,params);
+  res.set("Cache-Control","no-store");res.json({version:last?.id||null,period:last?.period||null});
+ }catch(e){next(e);}
+});
 router.use(authenticate,applyScope,requirePermission("imports.manage"));
 
 router.get("/monitor-config",async(req,res,next)=>{
@@ -491,7 +512,7 @@ router.get("/connector.zip",(req,res,next)=>{
     const files=names.map(name=>({name,content:fs.readFileSync(path.join(root,name),"utf8")}));
     const archive=zipStored(files);
     res.set("Content-Type","application/zip");
-    res.set("Content-Disposition",'attachment; filename="Controle-Termico-Conector-Senior-Beta116.zip"');
+    res.set("Content-Disposition",'attachment; filename="Controle-Termico-Conector-Senior-Beta118.zip"');
     res.set("Cache-Control","no-store");
     res.send(archive);
   }catch(error){next(error);}

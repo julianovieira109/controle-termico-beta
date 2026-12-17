@@ -4860,4 +4860,28 @@ router.get("/history",async(req,res,next)=>{
   }catch(e){next(e);}
 });
 
+// Same parsers as the interactive import, without accepting a client-provided roster.
+router.weeklyReader=async(type,buffer,codes)=>{
+ const scale=type==="ESCALA",movement=["ADMITIDOS","DEMITIDOS"].includes(type);
+ const extraction=scale?await extractSeniorShiftPdfText(buffer,codes):movement?await extractSeniorMovementPdfText(buffer):await extractPdfText(buffer,{skipPdf2Json:true});
+ const text=String(extraction.text||"");
+ if(detectOperationalBranchFromText(text.replace(/transzilog/ig,"Tranzilog"))!=="TRANZILOG")throw Error("FILIAL_NAO_CONFIRMADA");
+ if(!scale&&detectImportType(text)!==type)throw Error("TIPO_INVALIDO");
+ if(scale){
+  const rows=parseSeniorShiftRows(text,codes);
+  if(!buildShiftParsingDiagnostics(text,rows).complete)throw Error("ESCALA_INCOMPLETA");
+  return rows.map(r=>({...r,effectiveDate:toIsoDate(r.effectiveDate)}));
+ }
+ const rows=(type==="ADMITIDOS"?(extraction.admittedRows??parseAdmitted(text)):type==="DEMITIDOS"?parseDismissed(text):parseCollaborators(text)).map(normalizeImportItem);
+ if(!rows.length)throw Error("SEM_REGISTROS");
+ if(type==="ADMITIDOS"){
+  const diagnostics=buildImportDiagnostics(text,type,rows);
+  diagnostics.admissionParsing=extraction.admissionParsing||null;
+  diagnostics.criticalAssociationIssues=extraction.admissionParsing?.errors||[];
+  diagnostics.criticalAssociationIssueCount=diagnostics.criticalAssociationIssues.length;
+  if(admittedParsingIssues(diagnostics).length||!rows.every(isValidAdmittedRow))throw Error("ADMISSAO_INCOMPLETA");
+  return rows.map(r=>({...r,blocked:isBlockedEmployeeRole(r.jobTitle)}));
+ }
+ return rows;
+};
 module.exports=router;

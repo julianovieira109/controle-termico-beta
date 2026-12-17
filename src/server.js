@@ -94,5 +94,6 @@ const port=Number(process.env.PORT||3000);
 console.log(`Inicializando Controle Térmico v${APP_VERSION} (NODE_ENV=${process.env.NODE_ENV||"development"}, PORT=${port})`);
 const displayVersion=APP_VERSION==="1.0.0"?"1.0.0 Oficial":APP_VERSION.replace(/-beta(?:\.\d+)?$/," Beta");
 app.listen(port,"0.0.0.0",()=>{
+  require("./services/weekly-drive").start(require("./db/pool"),require("./routes/imports").weeklyReader);
   console.log(`Controle Térmico v${displayVersion} online na porta ${port}`);
 });

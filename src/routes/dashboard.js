@@ -672,7 +672,7 @@ router.get("/occurrences/daily-review",requireOccurrencesAccess,async(req,res,ne
         s.name shift_name,s.senior_code shift_senior_code,s.description shift_description FROM employees e LEFT JOIN shifts s ON s.id=e.shift_id
         WHERE e.company_id=$1::uuid AND e.branch_id=$2::uuid AND UPPER(TRIM(e.status))='ATIVO' ORDER BY e.full_name,e.id`,[companyId,branchId]),
       pool.query("SELECT setting_value FROM system_settings WHERE company_id=$1 AND branch_id=$2 AND setting_key='occurrences-management' ORDER BY updated_at DESC,id DESC LIMIT 1",[companyId,branchId]),
-      pool.query(`SELECT p.employee_id,p.work_date::text work_date,p.schedule_code,p.markings,p.point_state,p.occurrence,
+      pool.query(`SELECT p.employee_id,p.imported_at,p.work_date::text work_date,p.schedule_code,p.markings,p.point_state,p.occurrence,
         p.absence_minutes,p.bh_positive_minutes,p.bh_negative_minutes,p.bh_validated,
         ${dayChecks.stamp('p')} AS stamp,dc.id AS rev,dc.reviewed,dc.note,dc.senior_checked,dc.checked_at
         FROM employee_point_days p JOIN employees e ON e.id=p.employee_id ${dayChecks.join}
@@ -689,7 +689,12 @@ router.get("/occurrences/daily-review",requireOccurrencesAccess,async(req,res,ne
     res.set("Cache-Control","no-store");
     const shiftDate=(value,offset)=>{const t=new Date(value+"T00:00:00Z");t.setUTCDate(t.getUTCDate()+offset);return t.toISOString().slice(0,10);};
     const sheetResult=await readDpSources({companyId,branchId,names:employees.map(e=>e.name),start:shiftDate(start,-1),end:shiftDate(end,1)});
-    res.json({month,start,end,today,employees,days:points.rows,source:"CARTAO_IMPORTADO",sourceCoverage:"UNVERIFIED",sheetState:sheetResult.state,sheetSources:sheetResult.sources});
+    const {rows:[monitor]}=await pool.query(`SELECT active,last_success_at,last_status,last_summary->>'checkScan' AS scan
+      FROM senior_monitor_configs WHERE company_id=$1 AND branch_id=$2 AND user_id=$3 LIMIT 1`,[companyId,branchId,req.user.sub]);
+    const {rows:[weekly]}=await pool.query("SELECT created_at,total_not_found FROM employee_imports WHERE company_id=$1 AND branch_id=$2 AND import_type='DP_SEMANAL' ORDER BY created_at DESC LIMIT 1",[companyId,branchId]);
+    let weeklyReady=false;
+    try{const cfg=JSON.parse(process.env.DP_WEEKLY_DRIVE||"{}");weeklyReady=Boolean(process.env.DP_SHEETS_SERVICE_ACCOUNT&&cfg.companyId===companyId&&cfg.branchId===branchId&&cfg.userId&&cfg.folderId);}catch{}
+    res.json({weeklyReady,weekly:weekly||null,monitor:monitor||null,month,start,end,today,employees,days:points.rows,source:"CARTAO_IMPORTADO",sourceCoverage:"UNVERIFIED",sheetState:sheetResult.state,sheetSources:sheetResult.sources});
   }catch(error){next(error);}
 });
 
