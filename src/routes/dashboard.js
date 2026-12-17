@@ -634,6 +634,27 @@ router.put("/occurrences/management",requireOccurrencesAccess,async(req,res,next
 
 /* Conferência DP: leitura restrita ao Master e a uma única unidade.
  * Não altera ponto, cadastros, configurações nem folha. */
+const dayChecks=require("../services/daily-checks");
+router.post("/occurrences/daily-review/checks",requireOccurrencesAccess,async(req,res,next)=>{
+ try{
+  const u=await dailyHistoryScope(req,res);if(!u)return;
+  const items=req.body?.items;
+  if(!dayChecks.validate(items,u))return res.status(400).json({error:"Revisão inválida ou fora do período."});
+  res.set("Cache-Control","no-store");
+  res.json({saved:await dayChecks.save(pool,u,req.user.sub,items)});
+ }catch(e){next(e);}
+});
+router.get("/occurrences/daily-review/checks",requireOccurrencesAccess,async(req,res,next)=>{
+ try{
+  const u=await dailyHistoryScope(req,res);if(!u)return;
+  const {rows}=await pool.query(`SELECT c.created_at,c.source,c.reviewed,c.note,c.senior_checked
+   FROM dp_day_checks c JOIN employees e ON e.id=c.employee_id AND e.company_id=c.company_id AND e.branch_id=c.branch_id
+   WHERE c.company_id=$1 AND c.branch_id=$2 AND c.employee_id::text=$3 AND c.work_date::text=$4
+   AND c.work_date BETWEEN $5 AND $6 AND c.work_date<$7 ORDER BY c.seq DESC LIMIT 100`,
+   [u.companyId,u.branchId,String(req.query.employee),String(req.query.date),u.start,u.end,u.today]);
+  res.set("Cache-Control","no-store");res.json({history:rows});
+ }catch(e){next(e);}
+});
 router.get("/occurrences/daily-review",requireOccurrencesAccess,async(req,res,next)=>{
   try{
     if(req.user?.role!=="ADMIN"||req.user?.isMasterAdmin!==true)return res.status(403).json({error:"Conferência integrada disponível exclusivamente ao Administrador Master durante a homologação."});
@@ -652,8 +673,9 @@ router.get("/occurrences/daily-review",requireOccurrencesAccess,async(req,res,ne
         WHERE e.company_id=$1::uuid AND e.branch_id=$2::uuid AND UPPER(TRIM(e.status))='ATIVO' ORDER BY e.full_name,e.id`,[companyId,branchId]),
       pool.query("SELECT setting_value FROM system_settings WHERE company_id=$1 AND branch_id=$2 AND setting_key='occurrences-management' ORDER BY updated_at DESC,id DESC LIMIT 1",[companyId,branchId]),
       pool.query(`SELECT p.employee_id,p.work_date::text work_date,p.schedule_code,p.markings,p.point_state,p.occurrence,
-        p.absence_minutes,p.bh_positive_minutes,p.bh_negative_minutes,p.bh_validated
-        FROM employee_point_days p JOIN employees e ON e.id=p.employee_id
+        p.absence_minutes,p.bh_positive_minutes,p.bh_negative_minutes,p.bh_validated,
+        ${dayChecks.stamp('p')} AS stamp,dc.id AS rev,dc.reviewed,dc.note,dc.senior_checked,dc.checked_at
+        FROM employee_point_days p JOIN employees e ON e.id=p.employee_id ${dayChecks.join}
         WHERE p.company_id=$1::uuid AND p.branch_id=$2::uuid AND e.company_id=$1::uuid AND e.branch_id=$2::uuid
         AND UPPER(TRIM(e.status))='ATIVO' AND p.work_date BETWEEN $3::date AND $4::date AND p.work_date<$5::date
         ORDER BY p.employee_id,p.work_date`,[companyId,branchId,start,end,today])
