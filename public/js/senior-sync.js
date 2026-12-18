@@ -16,7 +16,7 @@ function seniorSyncSetStatus(message,type=""){
 function seniorSyncUpdateConnectorState(){
   const badge=$("senior-connector-state");
   if(!badge)return;
-  const monitorReady=seniorConnectorReady&&["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8","1.1.9"].includes(seniorConnectorVersion);
+  const monitorReady=seniorConnectorReady&&["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8","1.1.9","1.1.10"].includes(seniorConnectorVersion);
   badge.textContent=!seniorConnectorReady
     ?"Conector não detectado"
     :monitorReady?`Conector 24h detectado · v${seniorConnectorVersion}`:`Atualização do conector necessária · v${seniorConnectorVersion||"?"}`;
@@ -130,25 +130,53 @@ function seniorCoverageText(last){
     " · "+last.checkedDays+" de "+last.expectedDays+" dias para revisão nesta coleta":"")+
     (last.cardsExpected?" · "+last.cardsRead+" de "+last.cardsExpected+" cartões ativos":"");
 }
+function checkNotice(config,stale,missing){
+ const s=config.last_summary||{};
+ if(!config.active)return "";
+ const reason={
+  missing:"Abra a Senior e confirme a sessão.",
+  multiple:"Deixe apenas uma aba do Gestão do Ponto.",
+  foreground:"Passe para outra aba da mesma janela do Edge.",
+  loading:"Aguarde a Senior carregar.",
+  paused:"Leitura interrompida. Volte à lista e use outra aba.",
+  list:"Selecione Acertos da minha equipe, Todos, filial 02.",
+  page:"Volte à primeira página de Todos.",
+  period:"Confirme a competência aberta.",
+  scope:"Confira a empresa e a filial.",
+  batch:"Leitura em blocos. Confira novamente ao fim da rodada."
+ };
+ if(missing)return "Reconecte o monitor neste navegador.";
+ if(config.last_status==="ERROR")return config.last_error||"A última tentativa falhou.";
+ if(stale)return "Coleta atrasada. Confira a sessão da Senior e o Edge.";
+ const audit=s.rosterAudit;
+ const problems=[];
+ if(audit?.missing)problems.push(audit.missing+" cadastro(s) ativo(s) sem registros nesta importação.");
+ if(audit?.duplicates)problems.push(audit.duplicates+" dia(s) duplicado(s).");
+ if(s.checkScan==="complete"&&Number.isInteger(s.expectedDays)&&s.checkedDays===s.expectedDays&&s.cardsRead===s.cardsExpected&&s.cardsExpected>0)return problems.join(" ");
+ return [...problems,seniorCoverageText(s)||"Cobertura dos vistos ainda sem confirmação.",reason[s.reviewReason]||"Confira a lista da filial e deixe a Senior em segundo plano.",s.waiting?"Nova tentativa programada.":""].filter(Boolean).join(" ");
+}
 function renderSeniorMonitor(serverData={},extensionData=null){
   const config=serverData?.config||{};
   const active=config.active===true;
   const last=config.last_summary||{};
   const stale=!config.last_success_at||Date.now()-Date.parse(config.last_success_at)>135*60000;
   const missing=active&&extensionData?.active===false;
+  const notice=checkNotice(config,stale,missing);
+  if($("senior-monitor-attempt"))$("senior-monitor-attempt").textContent="Última tentativa em "+monitorDateTime(config.last_run_at);
   if($("senior-monitor-state")){
     $("senior-monitor-state").textContent=active
-      ?(config.last_status==="ERROR"?"Falha de conexão":stale?"Coleta atrasada ou ainda não realizada":missing?"Sem conexão neste navegador":"Monitor ativo · coleta recente")
+      ?(config.last_status==="ERROR"?"Falha de conexão":stale?"Coleta atrasada ou ainda não realizada":missing?"Sem conexão neste navegador":notice?"Ponto recebido · revisão necessária":"Monitor ativo · coleta recente")
       :"Monitor desativado";
   }
-  if($("senior-monitor-last"))$("senior-monitor-last").textContent=monitorDateTime(config.last_run_at);
+  if($("senior-monitor-last"))$("senior-monitor-last").textContent=monitorDateTime(config.last_success_at);
   if($("senior-monitor-next"))$("senior-monitor-next").textContent=extensionData?.nextRunAt
     ?monitorDateTime(extensionData.nextRunAt):active?"Aguardando conector":"—";
   if($("senior-monitor-new"))$("senior-monitor-new").textContent=String(last.newIssueCount||0);
   if($("senior-monitor-current"))$("senior-monitor-current").textContent=String(last.currentIssueCount||0);
   if($("senior-monitor-changed"))$("senior-monitor-changed").textContent=String(last.changedDayCount||0);
   if($("senior-monitor-error")){
-    $("senior-monitor-error").textContent=config.last_error||(active&&last.checkScan!=="complete"?seniorCoverageText(last):"");
+    $("senior-monitor-error").textContent=notice;
+    $("senior-monitor-error").classList.toggle("error",!!notice);
     $("senior-monitor-error").hidden=!$("senior-monitor-error").textContent;
   }
   if($("senior-monitor-enable")){
@@ -156,7 +184,7 @@ function renderSeniorMonitor(serverData={},extensionData=null){
     $("senior-monitor-enable").textContent=missing?"Reconectar neste navegador":"Ativar monitor 24h";
   }
   if($("senior-monitor-disable"))$("senior-monitor-disable").hidden=!active;
-  if($("senior-monitor-run"))$("senior-monitor-run").disabled=!active;
+  if($("senior-monitor-run")&&!seniorChecking)$("senior-monitor-run").disabled=!active;
   if($("senior-monitor-schedule"))$("senior-monitor-schedule").textContent=
     "00h · 02h · 04h · 06h · 08h · 10h · 12h · 14h · 16h · 18h · 20h · 22h";
 }
@@ -171,13 +199,13 @@ async function loadSeniorMonitorConfig(){
   try{
     const server=await api(`/api/senior-sync/monitor-config?companyId=${encodeURIComponent(companyId)}&branchId=${encodeURIComponent(branchId)}`);
     let extensionStatus=null;
-    if(seniorConnectorReady&&["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8","1.1.9"].includes(seniorConnectorVersion)){
+    if(seniorConnectorReady&&["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8","1.1.9","1.1.10"].includes(seniorConnectorVersion)){
       try{
         const ext=await requestSeniorConnectorMessage("CT_SENIOR_MONITOR_STATUS_REQUEST","CT_SENIOR_MONITOR_STATUS_RESULT",{},8000);
         if(ext?.ok)extensionStatus=ext.status;
       }catch{}
     }
-    renderSeniorMonitor(server,extensionStatus);
+    if(companyId===$("senior-sync-company")?.value&&branchId===$("senior-sync-branch")?.value)renderSeniorMonitor(server,extensionStatus);
   }catch(error){
     seniorSyncSetStatus(error.message||"Não foi possível consultar o monitor Senior.","error");
   }
@@ -190,7 +218,7 @@ async function setSeniorMonitor(active){
     seniorSyncSetStatus("Selecione empresa e filial antes de configurar o monitor.","error");
     return;
   }
-  if(active&&(!seniorConnectorReady||!["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8","1.1.9"].includes(seniorConnectorVersion))){
+  if(active&&(!seniorConnectorReady||!["1.1.0","1.1.1","1.1.2","1.1.3","1.1.4","1.1.5","1.1.6","1.1.7","1.1.8","1.1.9","1.1.10"].includes(seniorConnectorVersion))){
     seniorSyncSetStatus("Atualize o Conector Senior para a versão 24h antes de ativar o monitor.","error");
     return;
   }
@@ -229,7 +257,10 @@ async function setSeniorMonitor(active){
   }
 }
 
+let seniorChecking=false;
 async function runSeniorMonitorNow(){
+  if(seniorChecking)return;
+  seniorChecking=true;
   const button=$("senior-monitor-run");
   try{
     setButtonLoading(button,true,"Verificando");
@@ -249,6 +280,7 @@ async function runSeniorMonitorNow(){
     seniorSyncSetStatus(error.message||"Falha na verificação automática.","error");
     await loadSeniorMonitorConfig();
   }finally{
+    seniorChecking=false;
     setButtonLoading(button,false);
   }
 }
@@ -290,7 +322,7 @@ async function downloadSeniorConnector(){
     const url=URL.createObjectURL(blob);
     const link=document.createElement("a");
     link.href=url;
-    link.download="Controle-Termico-Conector-Senior-Beta119.zip";
+    link.download="Controle-Termico-Conector-Senior-Beta1110.zip";
     document.body.appendChild(link);
     link.click();
     link.remove();
