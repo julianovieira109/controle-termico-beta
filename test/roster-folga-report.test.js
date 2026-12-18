@@ -159,3 +159,13 @@ test('horários de turnos distintos do mesmo coordenador ficam explicitamente id
  assert.match(pdf,/3º turno: H\d+: Esc\. 56 · 22:00/);
  assert.equal(result.summary.pages,1);
 });
+
+test('ambas as folgas fixas ficam escuras e a folga pontual fica clara',()=>{
+ const employees=[employee('1',{off1:'Sex',off2:'Sab'}),employee('2',{off1:'Sab',off2:'Sex'})];
+ const state={employees,overrides:[{id:'2',date:'2026-11-19',status:'F',reason:'Folga pontual'}],history:[]};
+ const reportPdf=report.createFolgaReport(state,employees,dates,{periodLabel:'16 a 22/11/2026',filterLabel:'Todos'});
+ const pdf=reportPdf.document.internal.pages.flat().join('\n');
+ assert.equal((pdf.match(/^0\.25(?:5)? g$/gm)||[]).length,8);
+ assert.equal((pdf.match(/^0\.8(?:0[34])? g$/gm)||[]).length,2);
+ assert.match(pdf,/fixa em cinza escuro, pontual em cinza claro/);
+});
