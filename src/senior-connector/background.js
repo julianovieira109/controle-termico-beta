@@ -54,9 +54,30 @@ function currentDateSaoPaulo(){
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
+const WAIT_TAB="dp360-wait-tab-110";
+async function clearWait(){
+ await chrome.alarms.clear(WAIT_TAB);
+ await chrome.storage.session.remove("reviewWait");
+}
+async function queueWait(){
+ const {reviewWait}=await chrome.storage.session.get("reviewWait");
+ const start=reviewWait?.start??Date.now(), tries=reviewWait?.tries??0;
+ if(tries>=5||Date.now()-start>=18*60000)return false;
+ await chrome.storage.session.set({reviewWait:{start,tries:tries+1}});
+ await chrome.alarms.create(WAIT_TAB,{when:Date.now()+180000});
+ return true;
+}
+async function retryWhenReady(){
+ const {reviewWait}=await chrome.storage.session.get("reviewWait");
+ if(!reviewWait||Date.now()-reviewWait.start>=18*60000)return clearWait();
+ const {seniorMonitor}=await chrome.storage.local.get("seniorMonitor");
+ if(!seniorMonitor?.active)return clearWait();
+ if(runningMonitor||tabReadiness(await chrome.tabs.query({}))!=="ready")return queueWait();
+ return runMonitor(false,true);
+}
 let runningMonitor;
-function runMonitor(continuation=false){
- if(!runningMonitor)runningMonitor=monitorCycle(continuation).finally(()=>{runningMonitor=null;});
+function runMonitor(continuation=false,retry=false){
+ if(!runningMonitor)runningMonitor=(async()=>{if(!continuation&&!retry)await clearWait();return monitorCycle(continuation);})().finally(()=>{runningMonitor=null;});
  return runningMonitor;
 }
 async function monitorCycle(continuation){
@@ -72,6 +93,7 @@ async function monitorCycle(continuation){
     const collected=await collectSenior();
     if(!collected?.ok){
       const error=collected?.error||"Falha na leitura automática da Senior.";
+      if(collected?.reason==="missing")await queueWait();
       try{await postMonitorResult(seniorMonitor,{error});}catch{}
       const result={ok:false,error,startedAt,finishedAt:new Date().toISOString()};
       await chrome.storage.local.set({seniorMonitorLast:result});
@@ -86,7 +108,10 @@ async function monitorCycle(continuation){
       return result;
     }
     const review=await collectReviewCards(collected.payload,Date.parse(startedAt)+165000).catch(()=>({cards:[],state:"unavailable"}));
+    const live=(await chrome.storage.local.get("seniorMonitor")).seniorMonitor;
+    if(!live?.active||live.monitorToken!==seniorMonitor.monitorToken)return {ok:false,error:"Vínculo do monitor alterado."};
     const next=review.state==="batch"&&review.cards.length>0&&review.round<7;
+    if(["missing","multiple","foreground","loading","paused"].includes(review.state))review.waiting=await queueWait();
     if(next)await chrome.alarms.create(REVIEW_ALARM,{when:Date.now()+60000});
     const server=await postMonitorResult(seniorMonitor,{payload:collected.payload,review});
     server.continuing=next;
@@ -106,6 +131,7 @@ async function monitorCycle(continuation){
 chrome.runtime.onInstalled.addListener(()=>{scheduleMonitor().catch(()=>{});});
 chrome.runtime.onStartup.addListener(()=>{scheduleMonitor().catch(()=>{});});
 chrome.alarms.onAlarm.addListener(alarm=>{
+  if(alarm.name===WAIT_TAB)retryWhenReady().catch(()=>{});
   if(alarm.name===REVIEW_ALARM)runMonitor(true).catch(()=>{});
   if(alarm.name===MONITOR_ALARM)runMonitor().catch(()=>{});
 });
@@ -120,6 +146,9 @@ chrome.runtime.onMessage.addListener((message,_sender,sendResponse)=>{
   if(message?.type==="CT_SENIOR_MONITOR_CONFIGURE"){
     (async()=>{
       const config=message.config||{};
+      await clearWait();
+      await chrome.storage.session.remove("dpReview19");
+      await chrome.alarms.clear(REVIEW_ALARM);
       if(config.active){
         await chrome.storage.local.set({seniorMonitor:{
           active:true,
@@ -492,7 +521,7 @@ async function seniorDetailsBatchInPage(meta,batch){
 async function collectSeniorOnce(){
   const seniorTab=await findReadySeniorTab();
   if(!seniorTab?.id){
-    return {ok:false,error:"Abra o Gestão do Ponto Senior em uma aba do Edge e mantenha a sessão autenticada."};
+    return {ok:false,reason:"missing",error:"Abra o Gestão do Ponto Senior em uma aba do Edge e mantenha a sessão autenticada."};
   }
 
   const probeExec=await chrome.scripting.executeScript({
@@ -628,13 +657,22 @@ function reviewNavigation(command,expected,period){
  if(found.length!==1)return "end";
  found[0].click();return "ok";
 }
+function tabReadiness(tabs){
+ const found=tabs.filter(t=>t.url?.startsWith("https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/"));
+ if(!found.length)return "missing";
+ if(found.length!==1)return "multiple";
+ if(found[0].active)return "foreground";
+ if(found[0].status==="loading"||found[0].discarded)return "loading";
+ return "ready";
+}
 async function collectReviewCards(payload,deadline=Infinity){
  const cards=[],ids=payload.employees.map(x=>String(x.colaborador?.numeroCadastro??x.detail?.colaborador?.numeroCadastro??"")).filter(Boolean);
  const period=[payload.periodStart,payload.periodEnd];
  if(String(payload.seniorCompanyNumber)!=="1"||!ids.length)return {cards,state:"scope"};
  const tabs=await chrome.tabs.query({url:"https://ocweb07s1p.seniorcloud.com.br/*"});
- if(tabs.length!==1||tabs[0].active)return {cards,state:"background"};
- const tabId=tabs[0].id;
+ const readiness=tabReadiness(tabs);
+ if(readiness!=="ready")return {cards,state:readiness};
+ const tabId=tabs.find(t=>t.url?.startsWith("https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/")).id;
  const call=async(func,...args)=>{
   const tab=await chrome.tabs.get(tabId);
   if(tab.active||!tab.url?.startsWith("https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/"))throw Error("paused");

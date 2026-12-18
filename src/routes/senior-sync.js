@@ -259,8 +259,19 @@ router.post("/monitor/ingest",async(req,res,next)=>{
       AND p.company_id=e.company_id AND p.branch_id=e.branch_id AND p.import_id=$5::uuid AND p.work_date<(NOW() AT TIME ZONE 'America/Sao_Paulo')::date))::int,$6::uuid
       FROM employees e WHERE e.company_id=$1::uuid AND e.branch_id=$2::uuid AND e.status='ATIVO'`,
       [config.company_id,config.branch_id,payload.periodStart,payload.periodEnd,write.importId,config.user_id]);
+    monitorSummary.reviewReason=["missing","multiple","foreground","loading","paused","batch","list","page","period","scope","partial","complete"].includes(req.body.review?.state)?req.body.review.state:"unavailable";
+    monitorSummary.waiting=req.body.review?.waiting===true;
     monitorSummary.checkedDays=coverage.fresh;
     monitorSummary.expectedDays=coverage.total;
+    const {rows:[totals]}=await client.query(`WITH loaded AS (
+      SELECT employee_id,COUNT(*) AS days,COUNT(DISTINCT work_date) AS unique_days
+      FROM employee_point_days WHERE import_id=$3 AND company_id=$1 AND branch_id=$2 GROUP BY employee_id
+    )
+    SELECT COUNT(*)::int AS active,COUNT(*) FILTER(WHERE l.employee_id IS NULL)::int AS missing,
+      COALESCE(SUM(l.days-l.unique_days),0)::int AS duplicates
+    FROM employees e LEFT JOIN loaded l ON e.id=l.employee_id
+    WHERE e.company_id=$1 AND e.branch_id=$2 AND e.status='ATIVO'`,[config.company_id,config.branch_id,write.importId]);
+    monitorSummary.rosterAudit=totals;
     monitorSummary.cardsRead=new Set(observed.map(r=>r.employee)).size;
     monitorSummary.cardsExpected=matched.length;
     monitorSummary.checkScan=!observed.length?"unavailable":
@@ -517,7 +528,7 @@ router.get("/connector.zip",(req,res,next)=>{
     const files=names.map(name=>({name,content:fs.readFileSync(path.join(root,name),"utf8")}));
     const archive=zipStored(files);
     res.set("Content-Type","application/zip");
-    res.set("Content-Disposition",'attachment; filename="Controle-Termico-Conector-Senior-Beta119.zip"');
+    res.set("Content-Disposition",'attachment; filename="Controle-Termico-Conector-Senior-Beta1110.zip"');
     res.set("Cache-Control","no-store");
     res.send(archive);
   }catch(error){next(error);}

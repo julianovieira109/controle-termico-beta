@@ -38,7 +38,7 @@ const script=fs.readFileSync(require.resolve("../src/senior-connector/background
 test("percorre lista em segundo plano sem clicar em verificar e para ao ativar a aba",async()=>{
  const expected=["123","456"],payload={employees:expected.map(numeroCadastro=>({colaborador:{numeroCadastro}})),periodStart:"2026-11-19",periodEnd:"2026-12-18",seniorCompanyNumber:"1"};
  const actions=[];let active=false,i=0;
- const chrome={tabs:{query:async()=>[{active,id:1}],get:async()=>({active,url:"https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/time-adjustment/manager/all"})},scripting:{executeScript:async({func,args})=>{
+ const chrome={tabs:{query:async()=>[{active,id:1,url:"https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/"}],get:async()=>({active,url:"https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/time-adjustment/manager/all"})},scripting:{executeScript:async({func,args})=>{
  if(func.name==="readVisibleChecks")return [{result:{registration:expected[i++],days:[{date:"2026-12-06",green:true}]}}];
  actions.push(args[0]);return [{result:{start:"123",next:"ok",identity:"456",return:"ok",home:"done"}[args[0]]}];}}};
  const collect=vm.runInNewContext(script.slice(script.indexOf("function reviewNavigation"))+"\ncollectReviewCards",{chrome,delay:async()=>{},readVisibleChecks:function readVisibleChecks(){}});
@@ -76,7 +76,7 @@ function simulatedTeam(){
   }
  };
  const chrome={storage:{session:{get:async()=>structuredClone(session),set:async x=>Object.assign(session,structuredClone(x))}},
- tabs:{query:async()=>[{id:1,active:control.active}],get:async()=>({active:control.active,url:"https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/"})},
+ tabs:{query:async()=>[{id:1,active:control.active,url:"https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/"}],get:async()=>({active:control.active,url:"https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/"})},
  scripting:{executeScript:async({func,args})=>[{result:func(...args)}]}};
  function readVisibleChecks(){
   clock+=5000;
@@ -120,4 +120,37 @@ test("prazo curto devolve a lista e continua em lotes até os 110 cartões",asyn
  }
  assert.equal(r.state,"complete");assert.equal(r.cards.length,110);
  assert.equal(new Set(r.cards.map(x=>x.registration)).size,110);
+});
+const ui18=fs.readFileSync(require.resolve("../public/js/senior-sync.js"),"utf8");
+const notice18=vm.runInNewContext(ui18.slice(ui18.indexOf("function seniorCoverageText"),ui18.indexOf("function renderSeniorMonitor"))+"\ncheckNotice");
+test("distingue coleta, vistos parciais e cadastro sem ponto",()=>{
+ const s={expectedDays:393,checkedDays:132,cardsRead:32,cardsExpected:108,checkScan:"partial",rosterAudit:{missing:1}};
+ const c={active:true,last_summary:s};
+ assert.match(notice18(c),/132 de 393/);assert.match(notice18(c),/sem registros/);
+ Object.assign(s,{checkedDays:393,cardsRead:108,checkScan:"complete"});
+ assert.match(notice18(c),/sem registros/);
+ s.rosterAudit.missing=0;assert.equal(notice18(c),"");
+ assert.match(notice18(c,true),/atrasada/);
+ assert.match(notice18({...c,last_status:"ERROR"}),/falhou/);
+});
+test("sem aba, aba ativa, duplicada ou descartada não iniciam navegação",()=>{
+ const ready=vm.runInNewContext(script.slice(script.indexOf("function tabReadiness"),script.indexOf("async function collectReviewCards"))+"tabReadiness");
+ const t={url:"https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/time-adjustment/manager/all"};
+ assert.equal(ready([]),"missing");assert.equal(ready([t,t]),"multiple");
+ assert.equal(ready([{...t,active:true}]),"foreground");assert.equal(ready([{...t,discarded:true}]),"loading");
+ assert.equal(ready([t]),"ready");
+});
+test("espera limitada e retomada apenas com vínculo e aba disponíveis",async()=>{
+ let attempts=0,starts=0,active=true,now=0;
+ const data={seniorMonitor:{active:true}};
+ const chrome={alarms:{create:async(k,o)=>{attempts++;assert.equal(o.when,now+180000)},clear:async()=>{}},
+ tabs:{query:async()=>[{active,url:"https://ocweb07s1p.seniorcloud.com.br:30601/gestaoponto-frontend/"}]},
+ storage:{session:{get:async()=>data,set:async x=>Object.assign(data,x),remove:async k=>delete data[k]},local:{get:async()=>data}}};
+ const h=vm.runInNewContext(script.slice(script.indexOf("const WAIT_TAB"),script.indexOf("function runMonitor"))+
+ script.slice(script.indexOf("function tabReadiness"),script.indexOf("async function collectReviewCards"))+
+ "({queueWait,retryWhenReady})",{chrome,Date:{now:()=>now},runMonitor:()=>starts++});
+ await h.queueWait();for(let i=0;i<5;i++){now+=180000;await h.retryWhenReady()}
+ assert.equal(attempts,5);assert.equal(starts,0);active=false;now+=180000;await h.retryWhenReady();assert.equal(starts,0);
+ await h.queueWait();now+=180000;await h.retryWhenReady();assert.equal(starts,1);
+ data.seniorMonitor.active=false;await h.retryWhenReady();assert.equal(starts,1);
 });
