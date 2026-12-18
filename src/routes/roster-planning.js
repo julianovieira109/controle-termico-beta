@@ -100,7 +100,8 @@ router.put('/state',async(req,res,next)=>{
   if(!Number.isInteger(req.body.version)||req.body.version<0)throw service.fail('Versão do planejamento inválida.');
   db=await pool.connect();await db.query('BEGIN');const scope=await unit(req,db,true),officialRows=await official(db,scope,true),current=await plan(db,scope,true);
   if(current.version!==req.body.version||service.officialVersion(officialRows)!==req.body.officialVersion)throw service.fail('O planejamento ou o cadastro Beta foi alterado. Recarregue antes de salvar.',409);
-  const projected=service.project(officialRows,current.payload);const next=service.protect(req.body.state,projected.state);const payload=service.serialize(next,current.payload,projected);
+  const projected=service.project(officialRows,current.payload);const allowPlannedJourneys=/^(Troca de jornada \(manual\) — |Desfeita última troca de jornada, vigência )/.test(requestedAction);
+  const next=service.protect(req.body.state,projected.state,{allowPlannedJourneys});const payload=service.serialize(next,current.payload,projected);
   const summary=String(req.body.action||'Planejamento atualizado').slice(0,5000);
   const result=await save(db,req,scope,current,payload,officialRows,summary);await db.query('COMMIT');res.json(result);
  }catch(error){if(db)await db.query('ROLLBACK');next(error);}finally{db?.release();}

@@ -58,7 +58,7 @@ function project(rows,stored={}){
   // Do not modify the official Senior employee or occurrences management.
   const cirilo=id==='2488'&&name(row.full_name)==='MICHAEL LIMA DE SOUZA'&&row.branch_id==='ef8b6680-9c2b-4141-b729-fc90a2f52db9'&&row.company_id==='fb51c8d5-2b29-4ffb-81a1-e1f70247172a'?rows.find(p=>name(p.coordinator_name)==='CIRILO CAMPOS'&&p.coordinator_id):null;
   const coordinator=cirilo?{id:cirilo.coordinator_id,name:cirilo.coordinator_name}:changed?null:before?.planningCoordinator;
-  return {...{shift,included:false,off1:'',off2:'',note:'Planejamento de jornada e folgas ainda não definido.',area},...pick(before||{},planningFields),...changed,...(cirilo?{planningCoordinator:coordinator}:{}),
+  return {...{shift,included:false,off1:'',off2:'',note:'Planejamento de jornada e folgas ainda não definido.',area},...pick(before||{},[...planningFields,'journeys']),...changed,...(cirilo?{planningCoordinator:coordinator}:{}),
    id,officialEmployeeId:row.id,name:row.full_name,code:row.shift_senior_code||'',schedule:row.shift_description||'',role:row.job_role_name||row.job_title||'',officialShift:row.shift_name||'',coordinatorId:coordinator?.id||row.coordinator_id||'',coordinatorName:coordinator?.name||row.coordinator_name||'',coordinatorSource:coordinator?'PLANEJAMENTO_5X2':row.coordinator_source||'',
    active:row.status==='ATIVO',admissionDate:date(row.admission_date),dismissalDate:date(row.termination_date),fixedWednesday:before?.fixedWednesday===true};
  });
@@ -67,14 +67,14 @@ function project(rows,stored={}){
  const state=rules.normalizeRoster({employees,overrides,history:saved.history||[],appliedImports:saved.appliedImports||[]});
  return {state,detached,pending:[...available.pending,...(stored.pending||[]).map(p=>({id:p.id,name:p.name,reason:p.reason}))]};
 }
-function protect(next,before){
+function protect(next,before,{allowPlannedJourneys=false}={}){
  valid(next);
  const byId=new Map(before.employees.map(e=>[e.id,e]));
  if(next.employees.length!==before.employees.length)throw fail('Cadastre ou altere vínculos em Colaboradores no Beta. O planejamento não cria nem remove cadastros oficiais.');
  for(const employee of next.employees){
   const previous=byId.get(employee.id);
   if(!previous||officialFields.some(key=>JSON.stringify(employee[key]??null)!==JSON.stringify(previous[key]??null)))throw fail('Nome, matrícula, vínculo, cargo e horários oficiais são somente leitura. Recarregue o cadastro Beta.',409);
-  if(JSON.stringify(employee.journeys||[])!==JSON.stringify(previous.journeys||[]))throw fail('Jornadas da escala 5x2 são somente simulação e não podem ser gravadas no planejamento.',409);
+  if(!allowPlannedJourneys&&JSON.stringify(employee.journeys||[])!==JSON.stringify(previous.journeys||[]))throw fail('Jornadas da escala 5x2 são somente simulação e não podem ser gravadas no planejamento.',409);
   const changedBase=JSON.stringify([employee.off1,employee.off2,employee.included,employee.weeklyPattern])!==JSON.stringify([previous.off1,previous.off2,previous.included,previous.weeklyPattern]);
   if(changedBase&&!employee.restRules?.length&&employee.included&&rules.days.filter(day=>(employee.weeklyPattern?.[day]||(day===employee.off1||day===employee.off2?'F':'T'))==='F').length!==2)throw fail('A regra 5x2 precisa de duas folgas semanais. Edite as duas folgas ou registre a exceção somente nesta data.');
   for(const rule of employee.restRules||[]){
