@@ -38,6 +38,11 @@
    if(session!==token)return;
    if(owner!==session){previous=undefined;pending=null;owner=session;}
    if(previous!==undefined&&previous!==change.version)pending=change;
+   if(previous===change.version&&active()==="imports"&&!edit()&&
+      document.getElementById("senior-monitor-state")?.getClientRects().length&&
+      typeof loadSeniorMonitorConfig==="function"&&typeof seniorChecking!=="undefined"&&!seniorChecking){
+    await loadSeniorMonitorConfig();
+   }
    previous=change.version;
    if(pending&&!edit()){
     const next=pending;await refresh(next);pending=null;
