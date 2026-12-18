@@ -22,7 +22,8 @@ export default function CurrentSchedules({employees,dates,state,busy,save,scope}
  function makeJourney(h:44|42|40,n:1|2|3):Journey|undefined{return base?{hours:h,option:n,start:clock(clockMinutes(base.start)+(n===2?-30:n===3?30:0)),breakAfter:base.breakAfter,breakMinutes:base.breakMinutes,effectiveDate,nightReduced:base.nightReduced||undefined,nightExtension:base.nightExtension||undefined}:undefined;}
  const option=selectedOption&&current.every(j=>{if(!j)return false;const planned=makeJourney(j.hours,j.option);return planned&&planned.start===j.start&&planned.breakAfter===j.breakAfter&&planned.breakMinutes===j.breakMinutes;})?selectedOption:undefined;
  const disabled=busy||saving||!code||!targets.length||!base||!effectiveDate;
- const manualDisabled=busy||saving||!code||!targets.length||!effectiveDate||!hours;
+ const manualTargets=targets.filter(e=>!e.notice||effectiveDate<=e.notice.workUntil);
+ const manualDisabled=busy||saving||!code||!manualTargets.length||!effectiveDate||!hours;
  const [start,breakStart,breakEnd,end]=times.map(clockMinutes);
  const elapsed=(from:number,to:number)=>(to-from+1440)%1440;
  const firstBlock=elapsed(start,breakStart), interval=elapsed(breakStart,breakEnd), secondBlock=elapsed(breakEnd,end);
@@ -33,13 +34,15 @@ export default function CurrentSchedules({employees,dates,state,busy,save,scope}
  const validManual=isJourney(manualJourney);
  async function change(journey:Journey|undefined,mode:string){
   if(busy||saving||lock.current)return;
+  const selected=mode==='manual'?manualTargets:targets;
+  if(!selected.length)return;
   if(!isJourney(journey)){setMessage('Confira os horários e a data de início.');return;}
   lock.current=true;setSaving(true);setMessage('');
   try{
-   const ids=new Set(targets.map(e=>e.id));
+   const ids=new Set(selected.map(e=>e.id));
    const description=`${journey.hours}h · ${journeyText(journey)}`;
    if(await save({...state,employees:assignJourney(state.employees,ids,journey)},`Troca de jornada (${mode}) — ${scope}, escala ${code}: ${description}, vigência ${effectiveDate}; matrículas: ${[...ids].join(', ')}`)){
-    setUndo({date:effectiveDate,journey,previous:targets.map(e=>({id:e.id,journeys:e.journeys?.map(j=>({...j}))}))});
+    setUndo({date:effectiveDate,journey,previous:selected.map(e=>({id:e.id,journeys:e.journeys?.map(j=>({...j}))}))});
     setDraftHours(undefined);setManual(false);setTimes(['','','','']);
     setMessage(`${description} — atualizado para ${ids.size} colaboradores.`);
    }else setMessage('Não foi possível salvar. A jornada anterior foi mantida.');
@@ -53,7 +56,7 @@ export default function CurrentSchedules({employees,dates,state,busy,save,scope}
   {['Entrada','Saída para intervalo','Retorno do intervalo','Saída'].map((label,index)=><label key={label}>{label}
    <input type="time" value={times[index]} disabled={busy||saving} onChange={event=>{const value=event.target.value;setTimes(previous=>previous.map((time,i)=>i===index?value:time));}}/>
   </label>)}
-  <small role="status">{!hours?'Selecione a jornada semanal.':!times.every(Boolean)?'Preencha os quatro horários.':!validManual?`Confira a sequência dos horários, o intervalo de 15 a 180 minutos e o total de ${hours}h em cinco dias.`:`${duration(work)} por dia · ${hours}h por semana · ${targets.length} colaboradores · vigência ${effectiveDate.split('-').reverse().join('/')}`}</small>
+  <small role="status">{!hours?'Selecione a jornada semanal.':!times.every(Boolean)?'Preencha os quatro horários.':!validManual?`Confira a sequência dos horários, o intervalo de 15 a 180 minutos e o total de ${hours}h em cinco dias.`:`${duration(work)} por dia · ${hours}h por semana · ${manualTargets.length} colaboradores · vigência ${effectiveDate.split('-').reverse().join('/')}`}</small>
   <button type="button" disabled={manualDisabled||!validManual} onClick={()=>void change(manualJourney,'manual')}>Salvar horário manual</button>
  </fieldset>}
  {message&&<p className="quickScheduleMessage" role="status">{message}</p>}{undo&&<div className="scheduleUndo"><button disabled={busy||saving} onClick={undoLast}>Desfazer última troca de jornada</button><small>Disponível nesta sessão. Conferência de alterações posteriores antes de desfazer.</small></div>}</div>;
