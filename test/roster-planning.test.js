@@ -35,7 +35,7 @@ test('readmissão ou reaproveitamento de matrícula não transfere planejamento 
 });
 test('alterar somente matrícula do mesmo UUID preserva exceções e descarta jornadas simuladas',()=>{
  const saved=service.applyImport(service.previewImport({employees:[source()],overrides:[{id:'11447',date:'2026-11-13',status:'F',reason:'Origem'}],history:[]},[official()],{},scope),[official()],{},false);
- const next=service.project([official({registration:'000099999'})],saved);assert.equal(next.state.employees[0].id,'99999');assert.equal(next.state.overrides[0].id,'99999');assert.equal(next.state.employees[0].journeys,undefined);
+ const next=service.project([official({registration:'000099999'})],saved);assert.equal(next.state.employees[0].id,'99999');assert.equal(next.state.overrides[0].id,'99999');assert.deepEqual(next.state.employees[0].journeys,saved.state.employees[0].journeys);
 });
 test('PUT rejeita alteração de campos oficiais e ausência recorrente nova',()=>{
  const current=service.project([official()]).state;
@@ -88,7 +88,7 @@ test('projeção substitui a referência antiga 20h pela escala 0056 atual da Se
  const employee=projected.state.employees[0];
  assert.equal(employee.code,'0056');
  assert.equal(employee.schedule,'22:00-00:00-01:00-06:00');
- assert.equal(employee.journeys,undefined);
+ assert.deepEqual(employee.journeys,stored.state.employees[0].journeys);
  const proposal=rules.referenceProposal(employee,40,'2026-11-23');
  assert.equal(proposal.start,'22:00');
  assert.equal(rules.journeyTimes(proposal).labels[3],'06:00');
@@ -111,4 +111,16 @@ test('Michael é vinculado ao Cirilo somente no planejamento da Transzilog',()=>
  assert.equal(result.coordinatorSource,'PLANEJAMENTO_5X2');
  assert.equal(m.coordinator_id,'thiago');
  assert.equal(service.project([{...m,branch_id:'other'},c]).state.employees.find(e=>e.id==='2488').coordinatorId,'thiago');
+});
+
+test('ajuste manual persiste jornada planejada sem alterar folgas ou horário oficial',()=>{
+ const original=service.project([official()],{}).state;
+ const revised=structuredClone(original);
+ revised.employees[0].journeys=[{hours:42,option:1,start:'20:36',breakAfter:204,breakMinutes:60,effectiveDate:'2026-12-17'}];
+ assert.throws(()=>service.protect(revised,original),/somente simulação/);
+ const saved=service.protect(revised,original,{allowPlannedJourneys:true});
+ const reopened=service.project([official()],{state:saved}).state;
+ assert.deepEqual(reopened.employees[0],{...original.employees[0],journeys:revised.employees[0].journeys});
+ revised.employees[0].schedule='horário oficial alterado';
+ assert.throws(()=>service.protect(revised,original,{allowPlannedJourneys:true}),/somente leitura/);
 });
