@@ -20,7 +20,16 @@ export function weeklyRestDays(e:Employee,date=businessToday()){return days.filt
 export function primaryRestDay(e:Employee,date=businessToday()){const rest=weeklyRestDays(e,date),rule=restRule(e,date);return rest.includes(rule.off1)?rule.off1:rest[0]||'';}
 export function recordRestRule(e:Employee,rule:RestRule):Employee{if(!validDay(rule.effectiveDate))throw Error('Informe uma data de início válida.');if(isApprentice(e)&&((rule.pattern.Qua&&rule.pattern.Qua!=='F')||rule.off1!=='Qua'||rule.included===false))throw Error('A quarta-feira da aprendiz é fixa.');const existing=e.restRules?.length?e.restRules:[{effectiveDate:'0001-01-01',off1:e.off1,off2:e.off2,included:e.included,pattern:{...e.weeklyPattern}}];return {...e,off1:rule.off1,off2:rule.off2,included:rule.included??e.included,restRules:[...existing.filter(r=>r.effectiveDate!==rule.effectiveDate),rule].sort((a,b)=>a.effectiveDate.localeCompare(b.effectiveDate))};}
 export function withWeeklyFolgas(e:Employee,off1:string,off2:string,effectiveDate=businessToday(),included=planned(e,effectiveDate)):Employee{if(included&&(!days.includes(off1)||!days.includes(off2)||off1===off2))throw Error('Escolha duas folgas diferentes.');return recordRestRule(e,{effectiveDate,off1,off2,included,pattern:{}});}
-export function applyWeeklyMark(s:State,o:Override):State{if(!validDay(o.date))throw Error('Data inválida');if(o.status==='A')throw Error('Ausência deve ser registrada somente na data.');const day=days[(new Date(o.date+'T12:00:00').getDay()+6)%7];return {...s,employees:s.employees.map(e=>{if(e.id!==o.id)return e;if(isApprentice(e)&&day==='Qua')throw Error('A quarta-feira da aprendiz é fixa.');const base=restRule(e,o.date);let rule:RestRule={...base,effectiveDate:o.date,pattern:{...base.pattern,[day]:o.status}};const temporary=recordRestRule(e,rule);const rest=weeklyRestDays(temporary,o.date);if(rest.length===2){const off1=rest.includes(base.off1)?base.off1:rest[0];rule={...rule,off1,off2:rest.find(d=>d!==off1)!};}return recordRestRule(e,rule);}),overrides:s.overrides};}
+export function applyWeeklyMark(s:State,o:Override,off1:string,off2:string):State{
+ if(!validDay(o.date))throw Error('Informe uma data de início válida.');
+ if(o.status==='A')throw Error('Ausência deve ser registrada somente na data.');
+ const day=days[(new Date(o.date+'T12:00:00').getDay()+6)%7];
+ if(([off1,off2].includes(day)?'F':'T')!==o.status)throw Error('As duas folgas precisam ser compatíveis com a situação do dia selecionado.');
+ const employee=s.employees.find(e=>e.id===o.id);
+ if(!employee)throw Error('Colaborador não encontrado no planejamento.');
+ const updated=withWeeklyFolgas(employee,off1,off2,o.date,true);
+ return {...s,employees:s.employees.map(e=>e.id===o.id?updated:e),overrides:s.overrides.filter(x=>x.id!==o.id||x.date!==o.date)};
+}
 export function occurrences(e:Employee,ds:Date[],s:State){return ds.filter(d=>status(e,d,s)==='A').length;}
 export function status(e:Employee,d:Date,s:State){if(!employed(e,d))return 'REV';if(e.notice&&key(d)>e.notice.workUntil)return 'A';if(!planned(e,key(d)))return 'REV';if(isApprentice(e)&&d.getDay()===3)return 'F';const o=s.overrides.find(x=>x.id===e.id&&x.date===key(d));if(o)return o.status;return weeklyStatus(e,days[(d.getDay()+6)%7],key(d));}
 export function dates(month:string){const [y,m]=month.split('-').map(Number);const first=new Date(y,m-1,1);first.setDate(first.getDate()-(first.getDay()+6)%7);return Array.from({length:42},(_,i)=>new Date(first.getFullYear(),first.getMonth(),first.getDate()+i));}
