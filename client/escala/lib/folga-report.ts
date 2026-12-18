@@ -3,7 +3,7 @@ import {displayPlanningStatus} from './planning-facts';
 import {unitContext} from '../bridge';
 import {jsPDF} from 'jspdf';
 import {autoTable,type RowInput} from 'jspdf-autotable';
-import {key,planned,primaryRestDay,weeklyRestDays,availableForWork,type State,type Employee} from './roster';
+import {days,key,planned,primaryRestDay,weeklyRestDays,availableForWork,type State,type Employee} from './roster';
 import {groupCoordinatorJourney,journeyLabel,restPairRank} from './roster-groups';
 import {isLeader,leadershipLabel} from './leadership';
 const reportStatus=displayPlanningStatus;
@@ -77,8 +77,9 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    previousShift=group.shift;
    for(const e of group.members.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))){
     const dayCells=block.map(d=>{
-     const value=reportStatus(e,d,state),primary=['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d));
-     return {content:value==='REV'?'R':value,styles:{fillColor:(value==='F'?(primary?[65,65,65]:[205,205,205]):value==='A'?[230,230,230]:value==='N'||value==='V'?[240,240,240]:[255,255,255]) as [number,number,number],textColor:(value==='F'?(primary?[255,255,255]:[0,0,0]):[0,0,0]) as [number,number,number],fontStyle:value==='T'?'normal' as const:'bold' as const}};
+     const value=reportStatus(e,d,state);
+     const fixedRest=value==='F'&&weeklyRestDays(e,key(d)).includes(days[(d.getDay()+6)%7]);
+     return {content:value==='REV'?'R':value,styles:{fillColor:(value==='F'?(fixedRest?[65,65,65]:[205,205,205]):value==='A'?[230,230,230]:value==='N'||value==='V'?[240,240,240]:[255,255,255]) as [number,number,number],textColor:(value==='F'?(fixedRest?[255,255,255]:[0,0,0]):[0,0,0]) as [number,number,number],fontStyle:value==='T'?'normal' as const:'bold' as const}};
     });
     const name=e.name+(isLeader(e)?' · '+leadershipLabel(e):'')+(transitions.has(e.id)?' *':'');
     const employeeSchedules=scheduleList(e);
@@ -115,7 +116,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
  for(let page=1;page<=pages;page++){
   doc.setPage(page);const width=doc.internal.pageSize.getWidth(),height=doc.internal.pageSize.getHeight();doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(80,96,112);
   if(page===1){
-   doc.text('T Trabalho | F Folga: principal cinza escuro, segunda cinza claro | A Ausência | N Aviso | V Fora vínculo | R Revisar',margin,height-29);
+   doc.text('T Trabalho | F Folga: fixa em cinza escuro, pontual em cinza claro | A Ausência | N Aviso | V Fora vínculo | R Revisar',margin,height-29);
    doc.text(`Emitido em ${generated}${options.updatedAt?' · Base salva em '+new Date(options.updatedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}):''}`,margin,height-10);
   }
   if(options.suggestion)doc.text('SUGESTÃO '+options.suggestion.hours+'h · Proposta para revisão (não oficial)',margin,height-20);
