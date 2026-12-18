@@ -1708,6 +1708,7 @@
               <p><strong>Relatório PDF:</strong> somente quando desejar imprimir, clique no botão do painel. Durante a revisão, o PDF usa a sugestão exibida e identifica a simulação. O PDF diferencia o início de cada turno em cinza escuro, mantém fonte e espaçamento iguais em todas as páginas, com divisórias de semana no mês e linhas visíveis e folga principal em cinza escuro, segunda folga em cinza claro e trabalho em branco, para impressão monocromática. Os grupos são ordenados por turno e par de folgas. No cabeçalho, os horários são separados por turno; os horários sugeridos aparecem vinculados aos códigos antigos da Senior; os horários antigos não são repetidos. <strong>Voltar à escala atual</strong> oculta a revisão sem apagar a última sugestão salva. Ao reabrir ou atualizar a unidade, a revisão é recuperada se o cadastro oficial não mudou; caso contrário, o sistema avisa e mantém a sugestão guardada. A última unidade autorizada e os filtros da revisão são lembrados neste navegador. O planejamento salvo, a Senior, o ponto, o BH e o controle térmico permanecem inalterados. A consulta exige roster.view; ajustes individuais exigem roster.manage.</p>
               <h4>Conferir pendências</h4>
               <p>A aba <strong>Pendências</strong> separa ocorrências de <strong>Cadastro e folgas, Jornadas e Liderança</strong>, com filtros e ações para resolver cada tipo. Uma pessoa pode ter mais de uma ocorrência: o total de ocorrências não é o total de colaboradores. Pendências de vínculo e importação aparecem separadas, acima das abas. Uma unidade sem planejamento mostra uma orientação para configurar jornadas/folgas ou importar o arquivo anterior; o sistema não inventa esses dados.</p>
+              <p><strong>Horário manual:</strong> em Escalas e folgas → Ações → Ajustar jornadas em lote, filtre a equipe, selecione o código original, a carga de 40h, 42h ou 44h e a vigência. Abra Horário manual e informe entrada, início e fim do intervalo e saída. O sistema aceita jornadas que atravessam a meia-noite e exige que cinco dias de trabalho em minutos de relógio totalizem a carga escolhida, com intervalo de 15 a 180 minutos. Confira o total e a equipe antes de salvar. Requer roster.manage e vale para o planejamento 5×2 dos colaboradores elegíveis a partir da vigência. As folgas e os dados oficiais da Senior são preservados. Não é necessário reimportar dados.</p>
               <h4>Migrar o backup da escala anterior</h4>
               <ol><li>Na unidade correta, abra a aba <strong>Importar planejamento</strong>, clique em <strong>Conferir arquivo JSON</strong> e selecione o JSON de planejamento, com até <strong>3 MB</strong>.</li><li>Confira correspondências por matrícula e nome, divergências e pendências. Ler a prévia não aplica o planejamento.</li><li>Confirme a empresa e filial. Quando houver pendências, a aplicação parcial exige uma seleção explícita: somente as correspondências serão aplicadas; os demais registros permanecem preservados para revisão, sem criar colaboradores.</li><li>Depois de regularizar o cadastro no Beta, use a opção de conferir pendências para gerar outra prévia. A prévia vale por <strong>30 minutos</strong>, para o usuário e unidade que a criaram.</li></ol>
               <p>O arquivo de origem é arquivado na confirmação, incluindo referências históricas, sem substituir os campos oficiais. São aceitos até 2.000 colaboradores e 20.000 exceções por arquivo. Cadastros de aprendizes e regras específicas somente são vinculados quando a correspondência é conferida.</p>
@@ -3148,7 +3149,7 @@
     <form id="wf-form" class="wf-form"><label for="wf-input">Seu pedido ou resposta</label><div class="wf-entry"><input id="wf-input" maxlength="1000" autocomplete="off" placeholder="Ex.: BH do João ou cadastrar colaborador" required><button id="wf-send" type="submit">Enviar</button></div><small>Escreva “ajuda” para ver sugestões ou “cancelar” para encerrar o pedido. Nenhuma alteração é gravada sem confirmação.</small></form>
   </dialog>
   <script src="/js/core.js?v=1.0.31-beta.122"></script>
-  <script src="/js/help-manual.js?v=central-3"></script>
+  <script src="/js/help-manual.js?v=central-4"></script>
   <script src="/js/admin-access.js?v=1.0.31-beta.30"></script>
   <script src="/js/competence-compare.js?v=1.0.31-beta.88"></script>
   <script src="/js/employees-imports.js?v=1.0.31-beta.105"></script>
@@ -3170,7 +3171,7 @@
   <script src="/js/justification-archive.js?v=7"></script>
   <script src="/js/system-command-parser.js?v=1"></script>
   <script src="/js/workflow-assistant.js?v=1"></script>
-  <script src="/js/roster-module.js?v=15"></script>
+  <script src="/js/roster-module.js?v=16"></script>
   <script src="/js/dp360-hub.js?v=1"></script>
   <script src="/js/dp360-indicators.js?v=1"></script>
   <script src="/js/dp360-email-center.js?v=2"></script>
