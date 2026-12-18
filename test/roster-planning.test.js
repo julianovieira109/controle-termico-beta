@@ -124,3 +124,25 @@ test('ajuste manual persiste jornada planejada sem alterar folgas ou horário of
  revised.employees[0].schedule='horário oficial alterado';
  assert.throws(()=>service.protect(revised,original,{allowPlannedJourneys:true}),/somente leitura/);
 });
+
+test('trocar folga recorrente grava o par e substitui somente a exceção da data editada',()=>{
+ const base=service.project([official()],{state:{
+  employees:[source({officialEmployeeId:'employee-a',journeys:undefined})],history:[],overrides:[
+   {id:'11447',date:'2026-12-18',status:'T',reason:'Exceção substituída'},
+   {id:'11447',date:'2026-12-25',status:'A',reason:'Exceção futura'}
+  ]
+ }}).state;
+ const request={id:'11447',date:'2026-12-18',status:'F',reason:'Ajuste da folga'};
+ const next=rules.applyWeeklyMark(base,request,'Sex','Sab');
+ const saved=service.protect(next,base);
+ const reopened=service.project([official()],{state:saved}).state;
+ const employee=reopened.employees[0];
+ const mark=date=>rules.status(employee,new Date(date+'T12:00:00'),reopened);
+ assert.equal(mark('2026-12-11'),'T');
+ assert.equal(mark('2026-12-18'),'F');
+ assert.equal(mark('2026-12-19'),'F');
+ assert.equal(mark('2026-12-20'),'T');
+ assert.equal(mark('2026-12-25'),'A');
+ assert.equal(mark('2027-01-01'),'F');
+ assert.throws(()=>rules.applyWeeklyMark(base,request,'Sab','Dom'),/compatíveis/);
+});
