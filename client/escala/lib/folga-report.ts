@@ -68,25 +68,30 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    if(!options.suggestion)return labels.length?shiftLabel(shift)+': '+labels.join('; '):'';
    return shiftLabel(shift)+': '+(labels.map(label=>(schedules.length>1?'H'+(schedules.indexOf(label)+1)+': ':'')+label).join(' / ')||'Não informado');
   });
-  const groups=new Map<string,{shift:string;label:string;members:Employee[]}>();
+  const groups=new Map<string,{shift:string;label:string;schedule:string;members:Employee[]}>();
   const transitions=new Set<string>();
   for(const e of section.employees){
    const last=block.filter(d=>availableForWork(e,d)).at(-1);
    const label=last?reportRestGroup(e,[last]):'Fora de atividade';
    if(reportRestGroup(e,block).startsWith('Transição:'))transitions.add(e.id);
-   const groupKey=JSON.stringify([e.shift,label]);
-   if(!groups.has(groupKey))groups.set(groupKey,{shift:e.shift,label,members:[]});
+   const schedule=options.suggestion?'':last?(scheduleList(e)[0]||'Jornada 5x2 a definir'):'Sem jornada planejada';
+   const groupKey=JSON.stringify([e.shift,label,schedule]);
+   if(!groups.has(groupKey))groups.set(groupKey,{shift:e.shift,label,schedule,members:[]});
    groups.get(groupKey)!.members.push(e);
   }
-  const ordered=[...groups.values()].sort((a,b)=>a.shift.localeCompare(b.shift,'pt-BR')||(restPairRank(a.shift,a.label)-restPairRank(b.shift,b.label))||a.label.localeCompare(b.label,'pt-BR'));
+  const ordered=[...groups.values()].sort((a,b)=>a.shift.localeCompare(b.shift,'pt-BR')||(restPairRank(a.shift,a.label)-restPairRank(b.shift,b.label))||a.label.localeCompare(b.label,'pt-BR')||a.schedule.localeCompare(b.schedule,'pt-BR'));
   const body:RowInput[]=[];
+  const officialGroups:{title:RowInput;rows:RowInput[]}[]=[];
   let previousShift='';
   for(const group of ordered){
    const shift=group.shift==='Outros'?'Outros horários':group.shift+' turno';
    // Compact group header; print the shift only on its first group.
    const newShift=previousShift!==group.shift;
-   const label=(newShift?shift+' · ':'')+'Folgas: '+group.label+' ('+group.members.length+')';
-   body.push([{content:label,colSpan:block.length+3,styles:{fillColor:newShift?[100,100,100]:[210,210,210],textColor:newShift?[255,255,255]:[0,0,0],lineWidth:newShift?0.85:0.65,fontStyle:'bold',halign:'left',fontSize:monthly?bodyFont+0.6:9.4,cellPadding:monthly?0.7:2}}]);
+   const label=options.suggestion?(newShift?shift+' · ':'')+'Folgas: '+group.label+' ('+group.members.length+')':
+    shift+' | Folgas: '+group.label+' ('+group.members.length+') | '+group.schedule;
+   const title:RowInput=[{content:label,colSpan:block.length+3,styles:{fillColor:!options.suggestion||newShift?[100,100,100]:[210,210,210],textColor:!options.suggestion||newShift?[255,255,255]:[0,0,0],lineWidth:!options.suggestion||newShift?0.85:0.65,fontStyle:'bold',halign:'left',fontSize:monthly?bodyFont+0.6:9.4,cellPadding:monthly?0.7:2}}];
+   const groupRows:RowInput[]=[];
+   if(options.suggestion)body.push(title);else officialGroups.push({title,rows:groupRows});
    previousShift=group.shift;
    for(const e of group.members.slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'))){
     const dayCells=block.map(d=>{
@@ -96,16 +101,13 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
     });
     const name=e.name+(isLeader(e)?' · '+leadershipLabel(e):'')+(transitions.has(e.id)?' *':'');
     const employeeSchedules=scheduleList(e);
-    const shiftVariants=new Set(section.employees.filter(p=>p.shift===e.shift).flatMap(scheduleList));
-    const activeInPeriod=block.some(d=>availableForWork(e,d));
-    const suffix=options.suggestion?(schedules.length>1&&employeeSchedules.length?' · H'+employeeSchedules.map(label=>schedules.indexOf(label)+1).join('/H'):''):
-     employeeSchedules.length&&shiftVariants.size>1?' · '+employeeSchedules[0]:
-     activeInPeriod&&!employeeSchedules.length?' · Jornada 5x2 a definir':'';
+    const suffix=options.suggestion&&schedules.length>1&&employeeSchedules.length?' · H'+employeeSchedules.map(label=>schedules.indexOf(label)+1).join('/H'):'';
     const functionLabel=(e.role||'—')+suffix;
-    body.push([e.id,{content:name,styles:{fontStyle:isLeader(e)?'bold':'normal'}},functionLabel,...dayCells]);
+    (options.suggestion?body:groupRows).push([e.id,{content:name,styles:{fontStyle:isLeader(e)?'bold':'normal'}},functionLabel,...dayCells]);
    }
   }
   doc.addPage('a4','landscape');
+  const firstTeamPage=doc.getNumberOfPages(),continuedPages=new Set<number>();
   const w=doc.internal.pageSize.getWidth(),availableWidth=w-2*tableMargin;
   doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(0,0,0);
   const titleLines=doc.splitTextToSize('Escala 5x2 - '+section.label+' ('+section.employees.length+' colaboradores)',availableWidth) as string[];
@@ -118,19 +120,39 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    doc.text(scaleLine,tableMargin,y);
   }
   y+=10;
-  const finalSchedules=shiftSchedules.filter(Boolean);
-  const scheduleLines=doc.splitTextToSize('Horários: '+(finalSchedules.join(' | ')||'Sem jornada 5x2 definida no período'),availableWidth) as string[];
-  doc.text(scheduleLines,tableMargin,y);y+=scheduleLines.length*9;
+  if(options.suggestion){
+   const scheduleLines=doc.splitTextToSize('Horários: '+shiftSchedules.join(' | '),availableWidth) as string[];
+   doc.text(scheduleLines,tableMargin,y);y+=scheduleLines.length*9;
+  }
   if(transitions.size){doc.text('* Mudança de folgas no período: grupo pela última regra; calendário mantém as marcações de cada data.',tableMargin,y);y+=9;}
   const matWidth=monthly?32:36,nameWidth=monthly?196:232,roleWidth=monthly?160:155;
   const dayWidth=(availableWidth-matWidth-nameWidth-roleWidth)/block.length;
   const columns:Record<number,object>={0:{cellWidth:matWidth},1:{cellWidth:nameWidth,halign:'left'},2:{cellWidth:roleWidth,halign:'left'}};
   block.forEach((_,i)=>columns[i+3]={cellWidth:dayWidth});
   const daysHead=block.map(d=>monthly?String(d.getDate())+'\n'+['D','S','T','Q','Q','S','S'][d.getDay()]:dateLabel(d).replace(' ','\n'));
-  autoTable(doc,{head:[['Matr.','Nome','Função',...daysHead]],body,startY:y+5,margin:{left:tableMargin,right:tableMargin,top:18,bottom:30},theme:'grid',tableWidth:availableWidth,styles:{...tableStyles,fontSize:bodyFont,cellPadding:monthly?0.15:1.5,overflow:'linebreak',halign:'center',lineWidth:0.45},headStyles:{fillColor:[225,225,225],textColor:[0,0,0],fontStyle:'bold',fontSize:monthly?Math.max(7,bodyFont-0.3):8.5,cellPadding:monthly?0.65:1.6},columnStyles:columns,didParseCell:data=>{
+  const columnHead=['Matr.','Nome','Função',...daysHead];
+  const drawTable=(head:RowInput[],rows:RowInput[],startY:number)=>autoTable(doc,{head,body:rows,startY,margin:{left:tableMargin,right:tableMargin,top:options.suggestion?18:28,bottom:30},theme:'grid',tableWidth:availableWidth,styles:{...tableStyles,fontSize:bodyFont,cellPadding:monthly?0.15:1.5,overflow:'linebreak',halign:'center',lineWidth:0.45},headStyles:{fillColor:[225,225,225],textColor:[0,0,0],fontStyle:'bold',fontSize:monthly?Math.max(7,bodyFont-0.3):8.5,cellPadding:monthly?0.65:1.6},columnStyles:columns,didParseCell:data=>{
     // Wrap exceptional long labels rather than changing their font size.
     if(monthly&&data.section==='body'&&data.cell.colSpan===1&&[1,2].includes(data.column.index))data.cell.styles.cellPadding={top:0.15,bottom:0.15,left:2,right:2};
-    if(monthly&&data.column.index>=3&&block[data.column.index-3]?.getDay()===1){data.cell.styles.lineWidth={top:0.45,right:0.45,bottom:0.45,left:0.9};}},showHead:'everyPage',rowPageBreak:'avoid'});
+    if(monthly&&data.column.index>=3&&block[data.column.index-3]?.getDay()===1){data.cell.styles.lineWidth={top:0.45,right:0.45,bottom:0.45,left:0.9};}},didDrawPage:()=>{
+    if(options.suggestion)return;
+    const page=doc.getNumberOfPages();
+    if(page===firstTeamPage||continuedPages.has(page))return;
+    continuedPages.add(page);
+    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(0,0,0);
+    doc.text('Coordenador: '+section.label+' · continuação',tableMargin,16);
+   },showHead:'everyPage',rowPageBreak:'avoid'});
+  if(options.suggestion)drawTable([columnHead],body,y+5);
+  else{
+   let nextY=y+5;
+   for(const group of officialGroups){
+    // Independent group tables repeat their own journey/rest header on continuation pages.
+    // Leave room for both header rows and at least one employee.
+    if(nextY+42>doc.internal.pageSize.getHeight()-30){doc.addPage('a4','landscape');nextY=28;}
+    drawTable([group.title,columnHead],group.rows,nextY);
+    nextY=(doc as jsPDF & {lastAutoTable:{finalY:number}}).lastAutoTable.finalY+5;
+   }
+  }
  }
  // jsPDF starts with an empty page; only actual team pages remain in the output.
  doc.deletePage(1);

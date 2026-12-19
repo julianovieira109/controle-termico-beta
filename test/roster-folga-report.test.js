@@ -60,7 +60,8 @@ test('separa pares de folgas e não repete identificação completa na continua�
  assert.equal(report.reportRestGroup(employees[1],dates),'Domingo e Terça');
  const terca=pages.filter(p=>p.includes('Folgas: Domingo e Terça'));
  const quinta=pages.filter(p=>p.includes('Folgas: Domingo e Quinta'));
- assert.equal(terca.length,1);assert.equal(quinta.length,1);
+ assert.ok(terca.length>1);assert.equal(quinta.length,1);
+ assert.ok(terca.every(p=>p.includes('COORDENADOR TESTE')));
  assert.ok(pages.filter(p=>p.includes('PESSOA TERCA')).length>1);
  assert.ok(pages.filter(p=>p.includes('PESSOA TERCA')&&!p.includes('ESCALA 5x2')).length>0);
  assert.ok(quinta[0].indexOf('Folgas: Domingo e Quinta')<quinta[0].indexOf('PESSOA QUINTA'));assert.ok(terca[0].indexOf('Folgas: Domingo e Terça')<terca[0].indexOf('PESSOA TERCA'));
@@ -137,7 +138,7 @@ test('coordenador aparece uma vez com todos os turnos e transições agrupadas p
  const pdf=result.document.internal.pages.flat().join('\n');
  assert.equal(result.summary.pages,1);
  assert.equal(pdf.match(/COORDENADOR UNICO/g).length,1);
- assert.equal(pdf.match(/Horários:/g).length,1);
+ assert.ok(!pdf.includes('Horários:'));
  assert.equal(pdf.match(/Folgas: Domingo e Sábado/g).length,1);
  assert.ok(pdf.includes('TESTE TRANSICAO *'));assert.ok(pdf.includes('calendário mantém'));
 });
@@ -178,4 +179,20 @@ test('relatório definitivo mostra somente jornadas finais por turno, sem códig
  for(const time of ['15:24','23:24','20:36'])assert.ok(pdf.includes(time),time);
  for(const old of ['14:20','22:20','referência Senior','Escalas Senior por turno','H1:'])assert.ok(!pdf.includes(old),old);
  assert.deepEqual(state,before);
+});
+
+
+test('PDF definitivo separa equipes, folgas e horários sem misturar funções',()=>{
+ const j=(start,breakAfter,breakMinutes=60)=>({hours:42,option:1,start,breakAfter,breakMinutes,effectiveDate:'2026-11-16'});
+ const employees=[employee('1',{name:'ALFA HORARIO CEDO',coordinatorId:'a',coordinatorName:'EQUIPE ALFA',journeys:[j('06:00',360)]}),employee('2',{name:'ALFA HORARIO TARDE',coordinatorId:'a',coordinatorName:'EQUIPE ALFA',journeys:[j('08:00',240,90)]}),employee('3',{name:'ALFA OUTRA FOLGA',coordinatorId:'a',coordinatorName:'EQUIPE ALFA',off2:'Sab',journeys:[j('06:00',360)]}),employee('4',{name:'BETA COLABORADOR',coordinatorId:'b',coordinatorName:'EQUIPE BETA',journeys:[j('06:00',360)]})];
+ const state={employees,overrides:[],history:[]},before=structuredClone(state);
+ const result=report.createFolgaReport(state,employees,dates,{periodLabel:'Semana',filterLabel:'Todos'});
+ const pages=result.document.internal.pages.map(p=>(p||[]).join('\n'));
+ const alfa=pages.find(p=>p?.includes('EQUIPE ALFA')),beta=pages.find(p=>p?.includes('EQUIPE BETA'));
+ assert.ok(alfa&&beta&&alfa!==beta);assert.ok(!alfa.includes('BETA COLABORADOR'));assert.ok(!beta.includes('ALFA HORARIO'));
+ assert.equal((alfa.match(/Folgas: Domingo e Segunda/g)||[]).length,2);
+ assert.equal((alfa.match(/Folgas: Domingo e Sábado/g)||[]).length,1);
+ const cedo=alfa.indexOf('ALFA HORARIO CEDO'),tarde=alfa.indexOf('ALFA HORARIO TARDE');
+ assert.ok(cedo>=0&&tarde>cedo);assert.ok(alfa.lastIndexOf('06:00',cedo)>=0);assert.ok(alfa.lastIndexOf('08:00',tarde)>cedo);
+ assert.ok(!alfa.includes('Horários:'));assert.deepEqual(state,before);
 });
