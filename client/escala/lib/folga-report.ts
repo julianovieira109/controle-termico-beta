@@ -6,6 +6,7 @@ import {autoTable,type RowInput} from 'jspdf-autotable';
 import {days,key,planned,primaryRestDay,weeklyRestDays,availableForWork,type State,type Employee} from './roster';
 import {groupCoordinatorJourney,journeyLabel,restPairRank} from './roster-groups';
 import {isLeader,leadershipLabel} from './leadership';
+import {displaySchedule,specialSchedule} from './planning-reference';
 const reportStatus=displayPlanningStatus;
 const restNames:Record<string,string>={Seg:'Segunda',Ter:'Terça',Qua:'Quarta',Qui:'Quinta',Sex:'Sexta',Sab:'Sábado',Dom:'Domingo'};
 /** Group by the recurring pair for each week; the day cells retain individual exceptions. */
@@ -44,7 +45,18 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
    const j=selectedJourney(e,key(d));
    return j?'Esc. '+(e.code||'—')+' · '+journeyText(j):'';
   };
-  const scheduleList=(e:Employee)=>[...new Set(block.filter(d=>availableForWork(e,d)).map(d=>scheduleFor(e,d)).filter(Boolean))];
+  // Official report: only the final applicable planned journey, not old Senior alternatives.
+  // Actual day cells remain tied to their individual dates.
+  const scheduleList=(e:Employee)=>{
+   const activeDays=block.filter(d=>availableForWork(e,d));
+   if(options.suggestion)return [...new Set(activeDays.map(d=>scheduleFor(e,d)).filter(Boolean))];
+   const last=activeDays.at(-1);
+   if(!last)return [];
+   const j=selectedJourney(e,key(last));
+   if(j)return [journeyText(j)+' · '+j.hours+'h/semana'];
+   if(specialSchedule(e))return [displaySchedule(e.schedule)+' · jornada diferenciada'];
+   return [];
+  };
   const schedules=[...new Set(section.employees.flatMap(scheduleList))].sort();
   // Same font and row spacing for every coordinator in the report.
   const bodyFont=monthly?7:8;
@@ -53,6 +65,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   const shiftLabel=(shift:string)=>shift==='Outros'?'Outros horários':shift+' turno';
   const shiftSchedules=shifts.map(shift=>{
    const labels=[...new Set(section.employees.filter(e=>e.shift===shift).flatMap(scheduleList))].sort();
+   if(!options.suggestion)return labels.length?shiftLabel(shift)+': '+labels.join('; '):'';
    return shiftLabel(shift)+': '+(labels.map(label=>(schedules.length>1?'H'+(schedules.indexOf(label)+1)+': ':'')+label).join(' / ')||'Não informado');
   });
   const groups=new Map<string,{shift:string;label:string;members:Employee[]}>();
@@ -83,7 +96,12 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
     });
     const name=e.name+(isLeader(e)?' · '+leadershipLabel(e):'')+(transitions.has(e.id)?' *':'');
     const employeeSchedules=scheduleList(e);
-    const functionLabel=(e.role||'—')+(schedules.length>1&&employeeSchedules.length?' · H'+employeeSchedules.map(label=>schedules.indexOf(label)+1).join('/H'):'');
+    const shiftVariants=new Set(section.employees.filter(p=>p.shift===e.shift).flatMap(scheduleList));
+    const activeInPeriod=block.some(d=>availableForWork(e,d));
+    const suffix=options.suggestion?(schedules.length>1&&employeeSchedules.length?' · H'+employeeSchedules.map(label=>schedules.indexOf(label)+1).join('/H'):''):
+     employeeSchedules.length&&shiftVariants.size>1?' · '+employeeSchedules[0]:
+     activeInPeriod&&!employeeSchedules.length?' · Jornada 5x2 a definir':'';
+    const functionLabel=(e.role||'—')+suffix;
     body.push([e.id,{content:name,styles:{fontStyle:isLeader(e)?'bold':'normal'}},functionLabel,...dayCells]);
    }
   }
@@ -95,9 +113,13 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   let y=20+titleLines.length*13;
   doc.setFontSize(8);doc.setFont('helvetica','normal');
   doc.text(options.periodLabel,w-tableMargin,y,{align:'right'});
-  const scaleLine=options.suggestion?'Escala sugerida: '+options.suggestion.hours+'h/semana'+(shifts.length===1&&codes.length?' · Escala Senior: '+codes.join(', '):''):shifts.length===1?'Escala Senior: '+(codes.join(', ')||'Não informada'):'Escalas Senior por turno';
-  doc.text(scaleLine,tableMargin,y);y+=10;
-  const scheduleLines=doc.splitTextToSize('Horários: '+shiftSchedules.join(' | '),availableWidth) as string[];
+  if(options.suggestion){
+   const scaleLine='Escala sugerida: '+options.suggestion.hours+'h/semana'+(shifts.length===1&&codes.length?' · Escala Senior: '+codes.join(', '):'');
+   doc.text(scaleLine,tableMargin,y);
+  }
+  y+=10;
+  const finalSchedules=shiftSchedules.filter(Boolean);
+  const scheduleLines=doc.splitTextToSize('Horários: '+(finalSchedules.join(' | ')||'Sem jornada 5x2 definida no período'),availableWidth) as string[];
   doc.text(scheduleLines,tableMargin,y);y+=scheduleLines.length*9;
   if(transitions.size){doc.text('* Mudança de folgas no período: grupo pela última regra; calendário mantém as marcações de cada data.',tableMargin,y);y+=9;}
   const matWidth=monthly?32:36,nameWidth=monthly?196:232,roleWidth=monthly?160:155;

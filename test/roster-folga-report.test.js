@@ -169,3 +169,13 @@ test('ambas as folgas fixas ficam escuras e a folga pontual fica clara',()=>{
  assert.equal((pdf.match(/^0\.8(?:0[34])? g$/gm)||[]).length,2);
  assert.match(pdf,/fixa em cinza escuro, pontual em cinza claro/);
 });
+
+
+test('relatório definitivo mostra somente jornadas finais por turno, sem códigos anteriores',()=>{
+ const employees=[employee('1',{shift:'1º',schedule:'06:00-11:00-12:00-14:20',journeys:[{hours:42,option:1,start:'06:00',breakAfter:360,breakMinutes:60,effectiveDate:'2026-11-18'}]}),employee('2',{shift:'2º',schedule:'14:00-18:00-19:00-22:20',journeys:[{hours:42,option:1,start:'14:00',breakAfter:240,breakMinutes:60,effectiveDate:'2026-11-18'}]}),employee('3',{shift:'3º',schedule:'22:00-00:00-01:00-06:00',journeys:[{hours:42,option:1,start:'20:36',breakAfter:204,breakMinutes:60,effectiveDate:'2026-11-18'}]})];
+ const state={employees,overrides:[],history:[]},before=structuredClone(state);
+ const pdf=report.createFolgaReport(state,employees,dates,{periodLabel:'Semana',filterLabel:'Todos'}).document.internal.pages.flat().join('\n');
+ for(const time of ['15:24','23:24','20:36'])assert.ok(pdf.includes(time),time);
+ for(const old of ['14:20','22:20','referência Senior','Escalas Senior por turno','H1:'])assert.ok(!pdf.includes(old),old);
+ assert.deepEqual(state,before);
+});
