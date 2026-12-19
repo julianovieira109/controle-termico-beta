@@ -3,7 +3,7 @@ import {displayPlanningStatus} from './planning-facts';
 import {unitContext} from '../bridge';
 import {jsPDF} from 'jspdf';
 import {autoTable,type RowInput} from 'jspdf-autotable';
-import {days,key,planned,primaryRestDay,weeklyRestDays,availableForWork,type State,type Employee} from './roster';
+import {days,key,planned,primaryRestDay,weeklyRestDays,availableForWork,employed,type State,type Employee} from './roster';
 import {groupCoordinatorJourney,journeyLabel,restPairRank} from './roster-groups';
 import {isLeader,leadershipLabel} from './leadership';
 import {displaySchedule,specialSchedule} from './planning-reference';
@@ -25,8 +25,12 @@ export type FolgaReportOptions={periodLabel:string;filterLabel:string;updatedAt?
 export function folgaReportRows(state:State,employees:Employee[],dates:Date[],referenceDate=key(dates[0])){return groupCoordinatorJourney(employees,referenceDate).map(section=>({...section,groups:section.groups.map(group=>({...group,rows:group.employees.map(e=>{const primary:string[]=[],secondary:string[]=[],absences:string[]=[];for(const d of dates){const s=reportStatus(e,d,state);const label=d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});if(s==='F'){if(['Seg','Ter','Qua','Qui','Sex','Sab','Dom'][(d.getDay()+6)%7]===primaryRestDay(e,key(d)))primary.push(label);else secondary.push(label);}else if(s==='A')absences.push(label);}return {employee:e,primary,secondary,absences,total:primary.length+secondary.length};})}))}));}
 export function createFolgaReport(state:State,employees:Employee[],dates:Date[],options:FolgaReportOptions){
  if(!dates.length||!employees.length)throw Error('Selecione um período e ao menos um colaborador para gerar o relatório.');
+ // Exclude employees whose employment ended before the requested period.
+ // Keep historical reports and notices that overlap the selected dates intact.
+ const reportEmployees=employees.filter(e=>dates.some(d=>employed(e,d)&&(!e.notice||key(d)<=e.notice.contractEnd)));
+ if(!reportEmployees.length)throw Error('Nenhum colaborador com vínculo no período selecionado.');
  const reference=options.referenceDate||key(dates[0]);
- const sections=folgaReportRows(state,employees,dates,reference);
+ const sections=folgaReportRows(state,reportEmployees,dates,reference);
  const allRows=sections.flatMap(s=>s.groups.flatMap(g=>g.rows));
  const total=allRows.reduce((a,r)=>a+r.total,0),absenceCount=allRows.reduce((a,r)=>a+r.absences.length,0);
  const doc=new jsPDF({orientation:'landscape',unit:'pt',format:'a4',compress:true});
@@ -167,7 +171,7 @@ export function createFolgaReport(state:State,employees:Employee[],dates:Date[],
   doc.text(`Página ${page} de ${pages}`,width-margin,height-10,{align:'right'});
 
  }
- return {document:doc,filename:`${options.suggestion?'Sugestao_Folgas_5x2_'+options.suggestion.hours+'h':'Planejamento_Folgas_5x2'}_${key(dates[0])}_${key(dates[dates.length-1])}.pdf`,summary:{employees:employees.length,total,absenceCount,pages}};
+ return {document:doc,filename:`${options.suggestion?'Sugestao_Folgas_5x2_'+options.suggestion.hours+'h':'Planejamento_Folgas_5x2'}_${key(dates[0])}_${key(dates[dates.length-1])}.pdf`,summary:{employees:reportEmployees.length,total,absenceCount,pages}};
 }
 
 /** Browser download only: the supplied simulation or planning snapshot is never persisted. */

@@ -196,3 +196,20 @@ test('PDF definitivo separa equipes, folgas e horários sem misturar funções',
  assert.ok(cedo>=0&&tarde>cedo);assert.ok(alfa.lastIndexOf('06:00',cedo)>=0);assert.ok(alfa.lastIndexOf('08:00',tarde)>cedo);
  assert.ok(!alfa.includes('Horários:'));assert.deepEqual(state,before);
 });
+
+
+test('PDF exclui desligados e avisos encerrados somente nos períodos posteriores ao vínculo',()=>{
+ const endedNotice=employee('1',{name:'ENCERRADO AVISO',notice:{workUntil:'2026-11-01',contractEnd:'2026-11-08',settlementDate:'2026-11-18'}});
+ const dismissed=employee('2',{name:'DESLIGADO',dismissalDate:'2026-11-10',active:false});
+ const active=employee('3',{name:'ATIVO'});
+ const inNotice=employee('4',{name:'AVISO VIGENTE',notice:{workUntil:'2026-11-12',contractEnd:'2026-11-21',settlementDate:'2026-11-30'}});
+ const employees=[endedNotice,dismissed,active,inNotice],state={employees,overrides:[],history:[]},before=structuredClone(state);
+ const current=report.createFolgaReport(state,employees,dates,{periodLabel:'Semana',filterLabel:'Todos'});
+ const text=current.document.internal.pages.flat().join('\n');
+ assert.equal(current.summary.employees,2);assert.ok(text.includes('ATIVO'));assert.ok(text.includes('AVISO VIGENTE'));assert.ok(!text.includes('ENCERRADO AVISO'));assert.ok(!text.includes('DESLIGADO'));
+ const oldDates=Array.from({length:7},(_,i)=>new Date(2026,10,2+i,12));
+ const historical=report.createFolgaReport(state,employees,oldDates,{periodLabel:'Semana',filterLabel:'Todos'});
+ assert.equal(historical.summary.employees,4);assert.ok(historical.document.internal.pages.flat().join('\n').includes('ENCERRADO AVISO'));
+ assert.throws(()=>report.createFolgaReport(state,[endedNotice,dismissed],dates,{periodLabel:'Semana',filterLabel:'Todos'}),/Nenhum colaborador com vínculo/);
+ assert.deepEqual(state,before);
+});
