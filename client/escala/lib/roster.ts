@@ -20,6 +20,21 @@ export function weeklyRestDays(e:Employee,date=businessToday()){return days.filt
 export function primaryRestDay(e:Employee,date=businessToday()){const rest=weeklyRestDays(e,date),rule=restRule(e,date);return rest.includes(rule.off1)?rule.off1:rest[0]||'';}
 export function recordRestRule(e:Employee,rule:RestRule):Employee{if(!validDay(rule.effectiveDate))throw Error('Informe uma data de início válida.');if(isApprentice(e)&&((rule.pattern.Qua&&rule.pattern.Qua!=='F')||rule.off1!=='Qua'||rule.included===false))throw Error('A quarta-feira da aprendiz é fixa.');const existing=e.restRules?.length?e.restRules:[{effectiveDate:'0001-01-01',off1:e.off1,off2:e.off2,included:e.included,pattern:{...e.weeklyPattern}}];return {...e,off1:rule.off1,off2:rule.off2,included:rule.included??e.included,restRules:[...existing.filter(r=>r.effectiveDate!==rule.effectiveDate),rule].sort((a,b)=>a.effectiveDate.localeCompare(b.effectiveDate))};}
 export function withWeeklyFolgas(e:Employee,off1:string,off2:string,effectiveDate=businessToday(),included=planned(e,effectiveDate)):Employee{if(included&&(!days.includes(off1)||!days.includes(off2)||off1===off2))throw Error('Escolha duas folgas diferentes.');return recordRestRule(e,{effectiveDate,off1,off2,included,pattern:{}});}
+/** Manual weekly choices supersede old future rest patterns, not past rules or dated overrides. */
+export function withPersistentWeeklyFolgas(e:Employee,off1:string,off2:string,effectiveDate=businessToday(),included=planned(e,effectiveDate)):Employee{
+ const next=withWeeklyFolgas(e,off1,off2,effectiveDate,included);
+ const rules=(next.restRules||[]).filter(rule=>rule.effectiveDate<=effectiveDate);
+ let currentIncluded=included;
+ for(const rule of next.restRules||[]){
+  if(rule.effectiveDate<=effectiveDate)continue;
+  const futureIncluded=rule.included??currentIncluded;
+  if(futureIncluded===currentIncluded)continue;
+  // Preserve a deliberately planned inclusion/exclusion without reviving the old days.
+  rules.push({...rule,off1,off2,included:futureIncluded,pattern:{}});
+  currentIncluded=futureIncluded;
+ }
+ return {...next,restRules:rules};
+}
 export function applyWeeklyMark(s:State,o:Override,off1:string,off2:string):State{
  if(!validDay(o.date))throw Error('Informe uma data de início válida.');
  if(o.status==='A')throw Error('Ausência deve ser registrada somente na data.');
@@ -27,7 +42,7 @@ export function applyWeeklyMark(s:State,o:Override,off1:string,off2:string):Stat
  if(([off1,off2].includes(day)?'F':'T')!==o.status)throw Error('As duas folgas precisam ser compatíveis com a situação do dia selecionado.');
  const employee=s.employees.find(e=>e.id===o.id);
  if(!employee)throw Error('Colaborador não encontrado no planejamento.');
- const updated=withWeeklyFolgas(employee,off1,off2,o.date,true);
+ const updated=withPersistentWeeklyFolgas(employee,off1,off2,o.date,true);
  return {...s,employees:s.employees.map(e=>e.id===o.id?updated:e),overrides:s.overrides.filter(x=>x.id!==o.id||x.date!==o.date)};
 }
 export function occurrences(e:Employee,ds:Date[],s:State){return ds.filter(d=>status(e,d,s)==='A').length;}

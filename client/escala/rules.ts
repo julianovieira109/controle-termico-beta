@@ -1,4 +1,4 @@
-export {applyWeeklyMark,validState,normalizeRoster,availableForWork,validWorkNotice,restRule,weeklyStatus,weeklyRestDays,days,status,withWeeklyFolgas} from './lib/roster';
+export {applyWeeklyMark,validState,normalizeRoster,availableForWork,validWorkNotice,restRule,weeklyStatus,weeklyRestDays,days,status,withWeeklyFolgas,withPersistentWeeklyFolgas} from './lib/roster';
 export {validDay} from './lib/business-date';
 export {assignJourney,journeyTimes,selectedJourney,isJourney} from './lib/journeys';
 export {undoJourneyChange} from './lib/journey-transactions';
